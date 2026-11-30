@@ -97,7 +97,8 @@
     const show = () => {
       el("hpBig").innerHTML = heroHTML(sel);
       const ci = el("hpBig").querySelector(".ci");
-      if (ci) { ci.classList.add("act-cheer"); setTimeout(() => ci.classList.remove("act-cheer"), 900); }
+      // 30.11 (тестер: «герой двоится»): без смены кадра на «радость» (кадры героев чуть сдвинуты — при смене видно два силуэта), только прыжок
+      if (ci) { ci.classList.add("ci-hop"); setTimeout(() => ci.classList.remove("ci-hop"), 1000); }
       w.querySelectorAll(".hp-one").forEach(b => b.classList.toggle("on", b.dataset.id === sel));
     };
     w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
