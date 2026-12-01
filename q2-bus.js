@@ -222,10 +222,13 @@
     const bus = map.querySelector(".q2bus-bus");
     if (S.phase === "name") later(api, 60, () => { bus.style.left = mid + "%"; });   // the bus leaves the last stop
 
+    // голос выключен — табло не услышать: название показываем текстом, а промах не считаем ошибкой (критик 02.12)
+    const deaf = () => typeof settings === "object" && settings && +settings.voice === 0;
     const ledShow = (mode) => {
-      const name = mode === "stop" ? "עוֹצֵר" : S.named[S.i] ? api.he(stop) : "• • •";
+      const open = S.named[S.i] || deaf();
+      const name = mode === "stop" ? "עוֹצֵר" : open ? api.he(stop) : "• • •";
       led.className = "q2bus-led" + (mode === "stop" ? " stop" : "");
-      led.innerHTML = `<small dir="rtl">${mode === "stop" ? "🔔" : "הַתַּחֲנָה הַבָּאָה"}</small><b dir="rtl" class="${S.named[S.i] || mode === "stop" ? "" : "hid"}">${name}</b><span class="q2bus-spk">${window.SPK || "🔊"}</span>`;
+      led.innerHTML = `<small dir="rtl">${mode === "stop" ? "🔔" : "הַתַּחֲנָה הַבָּאָה"}</small><b dir="rtl" class="${open || mode === "stop" ? "" : "hid"}">${name}</b><span class="q2bus-spk">${window.SPK || "🔊"}</span>`;
     };
     const announce = () => { if (!document.querySelector(".q2-mic.on")) api.speak(stop.ann || stop); };
     led.onclick = () => { if (S.phase !== "stop") { api.hush(); api.speak(stop.ann || stop); } };
@@ -255,7 +258,8 @@
       const said = (it) => {
         if (over || !api.alive()) return;
         if (it !== stop) {                                              // heard it wrong — listen again
-          api.mistake(); sfx("wrong");
+          if (deaf()) api.voiceMiss(); else api.mistake();
+          sfx("wrong");
           api.hint(api.g(st.wrongName || "Нет, табло сказало другое. Послушай ещё раз 🔊"), true);
           later(api, 900, announce);
           return;

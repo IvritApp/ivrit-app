@@ -342,7 +342,7 @@
     const draw = (res, q, stale) => {
       card.innerHTML = `<div class="set-note">Всего игроков: <b>${res.total}</b>${q ? ` · найдено: ${res.players.length}` : " · все, сверху — кто заходил недавно"}${stale ? " · <i>обновляю…</i>" : ""}</div>` +
         res.players.map((x, i) => `<button class="sy-row" data-h="${esc(x.handle)}"><b>${q ? "" : (i + 1) + ". "}${esc(x.game_name || x.name || "без имени")}</b> @${esc(x.handle)}${x.admin ? " 👑" : ""}${x.banned ? " ⛔" : ""}
-          <span>${x.tg_username ? "tg @" + esc(x.tg_username) + " · " : ""}был(а) ${dt(x.last_seen)} · 🔥 ${x.streak} · 📚 ${x.done} · ⭐ ${x.points}</span></button>`).join("");
+          <span>${x.tg_username ? "tg @" + esc(x.tg_username) + " · " : ""}был(а) ${dt(x.last_seen)} · 🔥 ${+x.streak || 0} · 📚 ${+x.done || 0} · ⭐ ${+x.points || 0}</span></button>`).join("");
       card.querySelectorAll(".sy-row").forEach(b => b.onclick = () => openPlayer(b.dataset.h));
     };
     let listSeq = 0;
@@ -492,18 +492,18 @@
         <span>Был(а)</span><b>${dt(p.last_seen)}</b>
         <span>Согласие</span><b>${p.consent ? "✓ " + dt(p.consent) : "—"}</b>
         <span>Уроков</span><b>${p.done} (⭐ ${p.perfect}) · квестов ${p.quests}</b>
-        <span>Медали</span><b>${Object.values(p.medals || {}).join(" ") || "—"}</b>
+        <span>Медали</span><b>${Object.values(p.medals || {}).map(esc).join(" ") || "—"}</b>
         <span>Очки</span><b>${p.points_total} (сегодня ${p.points_today})</b>
-        <span>Серия</span><b>🔥 ${s.count} · лучшая ${s.best} · ❄️ ${s.freezes}</b>
+        <span>Серия</span><b>🔥 ${+s.count || 0} · лучшая ${+s.best || 0} · ❄️ ${+s.freezes || 0}</b>
         <span>Hirbis Plus</span><b>${p.plus_until > now ? "✨ до " + dt(p.plus_until) : "—"}</b>
         <span>Валюта</span><b>${p.eco ? `🥐 ${p.eco.bur} · 💎 ${p.eco.gems}` : "— (ещё не заходил в магазин)"}</b>
         <span>Статус</span><b>${banned ? "⛔ заблокирован " + (p.banned_until > 4.1e9 ? "навсегда" : "до " + dt(p.banned_until)) + (p.ban_reason ? " — " + esc(p.ban_reason) : "") : "✅ активен"}</b>
       </div>
 
       <div class="set-title">Прогресс</div>
-      <label class="sy-f"><span>🔥 Серия, дней</span><input type="number" min="0" id="syCount" value="${s.count}"></label>
-      <label class="sy-f"><span>🏆 Лучшая серия</span><input type="number" min="0" id="syBest" value="${s.best}"></label>
-      <label class="sy-f"><span>❄️ Заморозки</span><input type="number" min="0" id="syFr" value="${s.freezes}"></label>
+      <label class="sy-f"><span>🔥 Серия, дней</span><input type="number" min="0" id="syCount" value="${+s.count || 0}"></label>
+      <label class="sy-f"><span>🏆 Лучшая серия</span><input type="number" min="0" id="syBest" value="${+s.best || 0}"></label>
+      <label class="sy-f"><span>❄️ Заморозки</span><input type="number" min="0" id="syFr" value="${+s.freezes || 0}"></label>
       <label class="sy-f"><span>➕ Добавить очков</span><input type="number" id="syPts" value="0"></label>
       <label class="sy-f"><span>🥐 Добавить бурекасов (минус — забрать)</span><input type="number" id="syBurAdd" value="0"></label>
       <label class="sy-f"><span>💎 Добавить хибриллиантов (минус — забрать)</span><input type="number" id="syGemAdd" value="0"></label>

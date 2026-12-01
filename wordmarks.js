@@ -66,7 +66,9 @@
     const missed = l._missed || {};
     // слово с ошибкой — сразу «повторить» (игрок может передумать);
     // в «🔁 Повтори слова» слово без ошибки уходит из списка повторения (отметить снова можно кнопками ниже)
-    list.forEach(x => { if (missed[x.i]) { if (!repeat(x.w)) set(x.w, "r"); } else if ((l.id === "repeat" || x.w._rep) && repeat(x.w)) set(x.w, ""); });   // слово «Повторить», отвеченное без ошибки, уходит из повтора
+    // автоотметки — ОДИН раз за занятие (иначе «Готово» в окне снова перетирало выбор игрока — отзыв тестерши)
+    if (!l._wmAuto) { l._wmAuto = true;
+      list.forEach(x => { if (missed[x.i]) { if (!repeat(x.w)) set(x.w, "r"); } else if ((l.id === "repeat" || x.w._rep) && repeat(x.w)) set(x.w, ""); }); }   // слово «Повторить», отвеченное без ошибки, уходит из повтора
     const row = (x) => {
       const m = get(x.w);
       return `<div class="wm-row" data-i="${x.i}">

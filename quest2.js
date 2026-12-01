@@ -55,6 +55,23 @@
   const pic = (id) => `${Q.img}${id}.webp`;
   const micOK = () => typeof canSpeakNow === "function" && canSpeakNow();
 
+  // 02.12 (критик): подошли несколько ответов — берём самый похожий. У ответов с общим началом («לא הזמנתי X» в счёте кафе)
+  // сравниваем только хвост после общего начала; почти поровну — "tie" (скажи целиком). Нет совпадений — null.
+  function bestAnswer(alts, list) {
+    const hits = list.filter(a => matches(alts, a));
+    if (hits.length <= 1) return hits[0] || null;
+    const W = list.map(a => heNorm(he(a)).split(" "));
+    let k = 0;
+    while (W.every(w => w.length > k + 1 && w[k] === W[0][k])) k++;
+    const pre = W[0].slice(0, k);
+    const tail = (s) => { const w = heNorm(s).split(" "); let i = 0; while (i < pre.length && w[i] && heSim(w[i], pre[i]) >= 0.7) i++; return w.slice(i).join(" "); };
+    const score = (a) => Math.max(...alts.map(x => Math.max(...[he(a)].concat((a.also || []).map(g)).map(f => {
+      const t = tail(x), F = tail(f);
+      return Math.max(heSim(t, F), F.length >= 3 && t.includes(F) ? 1 : 0);
+    }))));
+    const sc = hits.map(a => ({ a, s: score(a) })).sort((p, q) => q.s - p.s);
+    return sc[0].s - sc[1].s >= 0.1 ? sc[0].a : "tie";
+  }
   // похож ли сказанный текст на ответ (несколько вариантов распознавания + запасные формы "also")
   function matches(alts, ans) {
     const forms = [he(ans)].concat((ans.also || []).map(g));
@@ -199,8 +216,29 @@
     } else box.remove();
     window.scrollTo(0, 0);
     fit();
-    document.getElementById("q2X").onclick = () => { if (window.track && !(quest && quest._ended)) track("quest_exit", quest ? quest.id : Q.id); leave(); };
+    document.getElementById("q2X").onclick = () => { if (!askExit()) exitNow(); };
   }
+  function exitNow() {
+    const a = document.getElementById("q2Ask"); if (a) a.remove();
+    if (window.track && !(quest && quest._ended)) track("quest_exit", quest ? quest.id : Q.id);
+    leave();
+  }
+  // 02.12 (тестер 27.11): ✕ и «Назад» посреди квеста — сначала «Точно выйти?», как в уроке. true — окно показано (выходить не надо)
+  function askExit() {
+    if (document.getElementById("q2Ask")) return false;               // уже спросили — второе «Назад» выходит
+    if (!Q || (quest && quest._ended) || k === 0) return false;        // на карточке цели и после финиша — сразу
+    const w = document.createElement("div");
+    w.className = "tip-wrap"; w.id = "q2Ask";
+    w.innerHTML = `<div class="tip-card"><div class="tip-badge">🚪 Выйти из квеста?</div>
+      <p>Квест начнётся заново — пройденные шаги не сохранятся.</p>
+      <button class="btn blue tip-go" type="button" id="q2Stay">Остаться</button>
+      <button class="btn ghost" type="button" id="q2Leave" style="margin-top:8px;width:100%">Выйти</button></div>`;
+    document.body.appendChild(w);
+    w.querySelector("#q2Stay").onclick = () => w.remove();
+    w.querySelector("#q2Leave").onclick = exitNow;
+    return true;
+  }
+  window.q2AskExit = askExit;
   function progress() { const b = document.getElementById("q2Bar"); if (b) b.style.width = Math.round(k / Q.steps.length * 100) + "%"; }
 
   // реплика продавца сверху (иврит + транскрипция, перевод по нажатию) и звук
@@ -384,9 +422,9 @@
         } else { chips.hidden = false; hb.remove(); hint("Послушай (нажми на фразу) — и скажи сам" + g("{m:}{f:а}") + " 🎤"); }
       };
       panel.appendChild(micBtn("Нажми и скажи", alts => {
-        const hits = st.answers.map(fillAns).filter(a => matches(alts, a));
-        if (hits.length === 1) done(hits[0]);
-        else if (hits.length > 1) hint("Скажи только один вариант 🙂", true);
+        const b = bestAnswer(alts, st.answers.map(fillAns));
+        if (b === "tie") hint("Скажи целиком один вариант 🙂", true);
+        else if (b) done(b);
         else { voiceMiss++; hint(`Я услышал «${alts[0] || "…"}». Скажи ещё раз — или возьми подсказку 💡`, true); }
       }));
       panel.appendChild(hb);
@@ -573,7 +611,7 @@
     // итог уровня и повторение (как в quest.js): много ошибок или промахов голосом → 4 урока повторения на дорожке
     const where = typeof questLevel === "function" && qFile ? questLevel("q-" + qFile) : null;
     const lvl = where ? where.lvl : null;
-    const weak = mistakes >= 4 || voiceMiss >= 4;
+    const weak = mistakes >= 4 || voiceMiss >= 8;                     // промахи распознавателя бывают у всех — порог выше (критик 02.12)
     if (weak && lvl) store.set("review_" + lvl.id, true);
     const gold = lvl && typeof levelGold === "function" && levelGold(lvl);
     const panel = document.getElementById("q2Panel");
@@ -606,8 +644,12 @@
   window.startQuest2 = function (id) {
     if (window.playCutscene) playCutscene(id, () => loadQuest2(id)); else loadQuest2(id);
   };
+  let loadSeq = 0;
   function loadQuest2(id) {
+    const my = ++loadSeq;
     fetch(`content/${COURSE_LANG}/quests2/${id}.json`).then(r => r.json()).then(d => {
+      // медленная сеть: пока грузилось, игрок открыл урок или ушёл на главную — квест поверх не открываем
+      if (my !== loadSeq || !document.getElementById("lesson").hidden || !document.getElementById("home").hidden) return;
       qFile = id; Q = d; k = 0; placed = []; points = 0; mistakes = 0; voiceMiss = 0; curWho = ""; asked = new Set(); receiptExtra = null; receiptLines = null;
       quest = { id: "q-" + id, _ended: false };                       // общая переменная из quest.js — для «Назад» и статистики (app.js)
       shell();

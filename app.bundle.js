@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612012308"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612012329"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -5171,7 +5171,9 @@ if (closeTopSheet()) return;
 if (!document.getElementById("alphabet").hidden && typeof window.alphabetBack === "function" && window.alphabetBack()) return;
 const tipW = document.getElementById("tipSheet");
 if (tipW) { tipW.remove(); return; }
+if (!document.getElementById("quest").hidden && window.q2AskExit && q2AskExit()) return;
 if (!document.getElementById("quest").hidden && window.q2Hush) q2Hush();
+if (window.cardMicStop) { try { cardMicStop(); } catch (e) {} }
 const csW = document.getElementById("csPlay");
 if (csW) { if (csW._stop) csW._stop(); csW.remove(); return; }
 const hpW = document.getElementById("heroPick");
@@ -5200,6 +5202,7 @@ window.iconHero = hero ? hero[profile && profile.gender === "f" ? "f" : "m"] : n
 }
 function startLesson(id) {
 if (typeof id === "string" && id.startsWith("rev-") && window.startReview) { const m = id.match(/^rev-(.+)-(\d+)$/); if (m) { startReview(m[1], +m[2] - 1); return; } }
+if (typeof id === "string" && id.startsWith("gate-") && window.startGate) { startGate(id.slice(5)); return; }
 const given = typeof id === "object" && id ? id : null;
 if (given) id = given.id;
 if (window.Hearts && !(given && (given.practice || given.review)) && !(Hearts.freeId && Hearts.freeId(id)) && Hearts.n() <= 0) { Hearts.outModal(); return; }
@@ -5781,6 +5784,7 @@ const isPart = lesson.partsTotal > 0 && window.finishLessonPart;
 if (lesson.practice && window.Hearts) Hearts.gain(1);
 if (window.track) track("lesson_end", lessonTag(lesson));
 const noMark = lesson.practice || lesson.id === "repeat";
+const gateFirst = String(lesson.id).startsWith("gate-") && !doneLessons().includes(lesson.id);
 if (!isPart && !noMark) markDone(lesson.id);
 window.streakHold = !!window.HAnim;
 if (typeof streakDone === "function") streakDone();
@@ -5833,6 +5837,9 @@ screen.innerHTML = `
       <div class="bonus" id="bonus"></div>
 
       ${left === 0 ? `<div class="unlock">🎉 Все ${lvl.lessons.length} уроков пройдены — <b>квест «${lvl.questTitle || lvl.title}» открыт!</b></div>` : ""}
+      ${gateFirst ? (() => { const C = course.chapters[0], L = C.levels, k = L.findIndex(l => "gate-" + l.id === lesson.id);
+if (k >= 0 && k + 1 < L.length) store.set("level_" + C.id, k + 1);
+return k >= 0 ? `<div class="unlock">🎉 Повторение пройдено — <b>${k + 1 < L.length ? `уровень ${k + 2} «${L[k + 1].title}» открыт!` : "экзамен главы открыт!"}</b></div>` : ""; })() : ""}
       ${isPart && pr.next >= 0
 ? `<button class="btn blue" id="finNext">Дальше: часть ${pr.next + 1} из ${lesson.partsTotal}</button>
            <button class="btn ghost" onclick="showPath()">На дорожку</button>`
@@ -7021,6 +7028,21 @@ const leave = () => { hush(); token++; if (ro) ro.disconnect(); if (mo) mo.disco
 const he = (x) => g(x.he), tr = (x) => g(x.tr || "");
 const pic = (id) => `${Q.img}${id}.webp`;
 const micOK = () => typeof canSpeakNow === "function" && canSpeakNow();
+function bestAnswer(alts, list) {
+const hits = list.filter(a => matches(alts, a));
+if (hits.length <= 1) return hits[0] || null;
+const W = list.map(a => heNorm(he(a)).split(" "));
+let k = 0;
+while (W.every(w => w.length > k + 1 && w[k] === W[0][k])) k++;
+const pre = W[0].slice(0, k);
+const tail = (s) => { const w = heNorm(s).split(" "); let i = 0; while (i < pre.length && w[i] && heSim(w[i], pre[i]) >= 0.7) i++; return w.slice(i).join(" "); };
+const score = (a) => Math.max(...alts.map(x => Math.max(...[he(a)].concat((a.also || []).map(g)).map(f => {
+const t = tail(x), F = tail(f);
+return Math.max(heSim(t, F), F.length >= 3 && t.includes(F) ? 1 : 0);
+}))));
+const sc = hits.map(a => ({ a, s: score(a) })).sort((p, q) => q.s - p.s);
+return sc[0].s - sc[1].s >= 0.1 ? sc[0].a : "tie";
+}
 function matches(alts, ans) {
 const forms = [he(ans)].concat((ans.also || []).map(g));
 return alts.some(a => forms.some(f => {
@@ -7144,8 +7166,28 @@ placeNpc(box, npcFor(Q.steps[0], Q.bg));
 } else box.remove();
 window.scrollTo(0, 0);
 fit();
-document.getElementById("q2X").onclick = () => { if (window.track && !(quest && quest._ended)) track("quest_exit", quest ? quest.id : Q.id); leave(); };
+document.getElementById("q2X").onclick = () => { if (!askExit()) exitNow(); };
 }
+function exitNow() {
+const a = document.getElementById("q2Ask"); if (a) a.remove();
+if (window.track && !(quest && quest._ended)) track("quest_exit", quest ? quest.id : Q.id);
+leave();
+}
+function askExit() {
+if (document.getElementById("q2Ask")) return false;
+if (!Q || (quest && quest._ended) || k === 0) return false;
+const w = document.createElement("div");
+w.className = "tip-wrap"; w.id = "q2Ask";
+w.innerHTML = `<div class="tip-card"><div class="tip-badge">🚪 Выйти из квеста?</div>
+      <p>Квест начнётся заново — пройденные шаги не сохранятся.</p>
+      <button class="btn blue tip-go" type="button" id="q2Stay">Остаться</button>
+      <button class="btn ghost" type="button" id="q2Leave" style="margin-top:8px;width:100%">Выйти</button></div>`;
+document.body.appendChild(w);
+w.querySelector("#q2Stay").onclick = () => w.remove();
+w.querySelector("#q2Leave").onclick = exitNow;
+return true;
+}
+window.q2AskExit = askExit;
 function progress() { const b = document.getElementById("q2Bar"); if (b) b.style.width = Math.round(k / Q.steps.length * 100) + "%"; }
 function sellerSays(line) {
 const box = document.getElementById("q2Say");
@@ -7312,9 +7354,9 @@ hb.textContent = "💡 Ещё подсказка";
 } else { chips.hidden = false; hb.remove(); hint("Послушай (нажми на фразу) — и скажи сам" + g("{m:}{f:а}") + " 🎤"); }
 };
 panel.appendChild(micBtn("Нажми и скажи", alts => {
-const hits = st.answers.map(fillAns).filter(a => matches(alts, a));
-if (hits.length === 1) done(hits[0]);
-else if (hits.length > 1) hint("Скажи только один вариант 🙂", true);
+const b = bestAnswer(alts, st.answers.map(fillAns));
+if (b === "tie") hint("Скажи целиком один вариант 🙂", true);
+else if (b) done(b);
 else { voiceMiss++; hint(`Я услышал «${alts[0] || "…"}». Скажи ещё раз — или возьми подсказку 💡`, true); }
 }));
 panel.appendChild(hb);
@@ -7481,7 +7523,7 @@ store.set("quest2_" + Q.id, true);
 if (qFile) { store.set("quest_q-" + qFile, true); if (perfect) store.set("questGold_q-" + qFile, true); }
 const where = typeof questLevel === "function" && qFile ? questLevel("q-" + qFile) : null;
 const lvl = where ? where.lvl : null;
-const weak = mistakes >= 4 || voiceMiss >= 4;
+const weak = mistakes >= 4 || voiceMiss >= 8;
 if (weak && lvl) store.set("review_" + lvl.id, true);
 const gold = lvl && typeof levelGold === "function" && levelGold(lvl);
 const panel = document.getElementById("q2Panel");
@@ -7512,8 +7554,11 @@ let qFile = "";
 window.startQuest2 = function (id) {
 if (window.playCutscene) playCutscene(id, () => loadQuest2(id)); else loadQuest2(id);
 };
+let loadSeq = 0;
 function loadQuest2(id) {
+const my = ++loadSeq;
 fetch(`content/${COURSE_LANG}/quests2/${id}.json`).then(r => r.json()).then(d => {
+if (my !== loadSeq || !document.getElementById("lesson").hidden || !document.getElementById("home").hidden) return;
 qFile = id; Q = d; k = 0; placed = []; points = 0; mistakes = 0; voiceMiss = 0; curWho = ""; asked = new Set(); receiptExtra = null; receiptLines = null;
 quest = { id: "q-" + id, _ended: false };
 shell();
@@ -8255,10 +8300,12 @@ return `<i class="q2bus-st${cls}" style="left:${pos(k)}%"></i><span class="q2bus
 }).join("") + `<img class="q2bus-bus" src="${api.pic("bus_icon")}" alt="" style="left:${S.phase === "name" && !S.named[S.i] ? pos(S.i - 1) : mid}%">`;
 const bus = map.querySelector(".q2bus-bus");
 if (S.phase === "name") later(api, 60, () => { bus.style.left = mid + "%"; });
+const deaf = () => typeof settings === "object" && settings && +settings.voice === 0;
 const ledShow = (mode) => {
-const name = mode === "stop" ? "עוֹצֵר" : S.named[S.i] ? api.he(stop) : "• • •";
+const open = S.named[S.i] || deaf();
+const name = mode === "stop" ? "עוֹצֵר" : open ? api.he(stop) : "• • •";
 led.className = "q2bus-led" + (mode === "stop" ? " stop" : "");
-led.innerHTML = `<small dir="rtl">${mode === "stop" ? "🔔" : "הַתַּחֲנָה הַבָּאָה"}</small><b dir="rtl" class="${S.named[S.i] || mode === "stop" ? "" : "hid"}">${name}</b><span class="q2bus-spk">${window.SPK || "🔊"}</span>`;
+led.innerHTML = `<small dir="rtl">${mode === "stop" ? "🔔" : "הַתַּחֲנָה הַבָּאָה"}</small><b dir="rtl" class="${open || mode === "stop" ? "" : "hid"}">${name}</b><span class="q2bus-spk">${window.SPK || "🔊"}</span>`;
 };
 const announce = () => { if (!document.querySelector(".q2-mic.on")) api.speak(stop.ann || stop); };
 led.onclick = () => { if (S.phase !== "stop") { api.hush(); api.speak(stop.ann || stop); } };
@@ -8284,7 +8331,8 @@ let over = false;
 const said = (it) => {
 if (over || !api.alive()) return;
 if (it !== stop) {
-api.mistake(); sfx("wrong");
+if (deaf()) api.voiceMiss(); else api.mistake();
+sfx("wrong");
 api.hint(api.g(st.wrongName || "Нет, табло сказало другое. Послушай ещё раз 🔊"), true);
 later(api, 900, announce);
 return;
@@ -9128,6 +9176,7 @@ if (!api.alive() || q.done) return;
 if (micOn(api)) { T = setTimeout(() => call(i), 900); return; }
 const n = q.seq[i]; if (n == null) return;
 q.i = i; q.cur = n;
+api.hint(`Слушай номера. Твой — ${q.mine}. Позовут — отзовись 🙂`);
 api.Q.seller = s.R.call || "📢";
 api.say(callOf(n));
 if (n !== q.mine) T = setTimeout(() => { q.cur = null; call(i + 1); }, 4800);
@@ -10408,7 +10457,8 @@ const EX = [["choose_translation", 0], ["listen", 1], ["choose_hebrew", 2], ["bu
 const N = TITLES.length;
 function levelById(id) { const ch = course && course.chapters[0]; return ch ? ch.levels.find(l => l.id === id) : null; }
 async function levelData(lvl) {
-const all = await Promise.all(lvl.lessons.map(id => fetch(`content/${COURSE_LANG}/lessons/${id}.json`).then(r => r.json()).catch(() => null)));
+const one = (id) => (typeof getLesson === "function" ? getLesson(id) : fetch(`content/${COURSE_LANG}/lessons/${id}.json`).then(r => r.json())).catch(() => null);
+const all = await Promise.all(lvl.lessons.map(one));
 const words = [], phrases = [], seen = new Set();
 all.filter(Boolean).forEach(d => {
 d.words.slice(0, d.newCount || d.words.length).forEach(w => { if (!seen.has(w.he)) { seen.add(w.he); words.push(w); } });
@@ -10445,6 +10495,33 @@ if (t === "build_phrase") e.phrase = v; else if (v !== undefined) e.word = Math.
 return e;
 });
 return { id: `rev-${levelId}-${k + 1}`, level: "A1", title: `🔁 ${TITLES[k]}`, words: ws, newCount: Math.min(ws.length, 8), exercises: exs, phrases: ps, review: true };
+};
+let gateBusy = false;
+window.startGate = async function (levelId) {
+const lvl = levelById(levelId);
+if (!lvl) return showToast("Не получилось собрать повторение 😕");
+if (gateBusy) return;
+gateBusy = true;
+const fromPath = !document.getElementById("path").hidden;
+let words;
+try { words = (await levelData(lvl)).words; } catch (e) { words = []; } finally { gateBusy = false; }
+if (fromPath && document.getElementById("path").hidden) return;
+const WM = window.WordMarks, G = (s) => (typeof g === "function" ? g(s) : s);
+const norm = WM ? WM.norm : (s) => s;
+const flat = (w) => Object.assign({}, w, { he: G(w.he), tr: G(w.tr), ru: G(w.ru) });
+const seen = new Set(), take = (w) => !seen.has(norm(w.he)) && seen.add(norm(w.he));
+const weak = (WM ? WM.repeatList().slice(-10).reverse() : []).map(w => Object.assign(flat(w), { _rep: true })).filter(take);
+const pool = shuf(words).map(flat);
+const pad = pool.filter(w => !(WM && WM.known(w))).concat(pool.filter(w => WM && WM.known(w))).filter(take).slice(0, Math.max(0, 8 - weak.length));
+const ws = weak.concat(pad);
+if (ws.length < 4) return showToast("Не получилось собрать повторение — проверь интернет 😕");
+const T = ["choose_translation", "listen", "choose_hebrew"];
+const ex = ws.map((_, i) => ({ type: T[i % 3], word: i }));
+ex.push({ type: "match_pairs" });
+weak.forEach((_, i) => ex.push({ type: T[(i + 1) % 3], word: i }));
+const n = course.chapters[0].levels.indexOf(lvl) + 1;
+if (window.track) track("repeat_start", "gate-" + levelId);
+startLesson({ id: "gate-" + levelId, level: "A1", title: `🔁 Повторение уровня ${n}`, words: ws, newCount: ws.length, phrases: [], exercises: ex, review: true });
 };
 window.reviewCount = N;
 window.reviewTitles = TITLES;
@@ -10925,7 +11002,7 @@ const at = Math.min(data.exercises.length, Math.round(data.exercises.length * (j
 data.exercises.splice(at, 0, { type: "build_phrase", phrase: data.phrases.length - 1 });
 });
 }));
-Promise.all(extras).then(run);
+Promise.all(extras).then(run).catch(() => { starting = 0; });
 }).catch(() => { starting = 0; startLesson(id); });
 };
 let starting = 0;
@@ -11160,7 +11237,8 @@ if (!el || !l || String(l.id).startsWith("exam-")) return;
 const list = lessonWords(l);
 if (!list.length) return;
 const missed = l._missed || {};
-list.forEach(x => { if (missed[x.i]) { if (!repeat(x.w)) set(x.w, "r"); } else if ((l.id === "repeat" || x.w._rep) && repeat(x.w)) set(x.w, ""); });
+if (!l._wmAuto) { l._wmAuto = true;
+list.forEach(x => { if (missed[x.i]) { if (!repeat(x.w)) set(x.w, "r"); } else if ((l.id === "repeat" || x.w._rep) && repeat(x.w)) set(x.w, ""); }); }
 const row = (x) => {
 const m = get(x.w);
 return `<div class="wm-row" data-i="${x.i}">
@@ -13185,12 +13263,22 @@ const lesson1 = () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) :
 showTaxi(() => (window.Numbers && !Numbers.done()) ? openNumbers({ fromPath: true, next: lesson1 }) : lesson1());
 return true;
 }
-function levelOpen(ch, i) { return testMode() || i === 0 || levelDone(ch.levels[i - 1]); }
+function levelStarted(l) {
+if (!l) return false;
+const d = doneLessons(), parts = store.get("parts", {}) || {};
+return (l.lessons || []).some(id => d.includes(id) || parts[id] > 0) || !!store.get("quest_q-" + l.quest, false);
+}
+function gatePassed(ch, i) {
+const l = ch.levels[i];
+return !l || doneLessons().includes("gate-" + l.id) || levelStarted(ch.levels[i + 1])
+|| (i === ch.levels.length - 1 && doneLessons().includes("exam-" + ch.id));
+}
+function levelOpen(ch, i) { return testMode() || i === 0 || (levelDone(ch.levels[i - 1]) && gatePassed(ch, i - 1)); }
 function currentLevelIdx(ch) {
 const ready = ch.levels.map((l, i) => l.soon ? -1 : i).filter(i => i >= 0);
 const picked = store.get("level_" + ch.id, null);
 if (picked !== null && ready.includes(picked) && levelOpen(ch, picked)) return picked;
-const open = ready.find(i => !levelDone(ch.levels[i]));
+const open = ready.find(i => !levelDone(ch.levels[i]) || !gatePassed(ch, i));
 return open !== undefined ? open : ready[ready.length - 1];
 }
 function questIcon(img) {
@@ -13262,12 +13350,22 @@ k === "gold" ? `все ${ch.levels.length} уровней золотые` : `${m
       <div class="p-review-h">🔁 Повторение после квеста <small>${reviewDoneN(lvl.id)} из ${reviewCount}</small></div>
       <div class="p-review-row">${reviewTitles.map((t, k) => { const id = `rev-${lvl.id}-${k + 1}`, dn = doneLessons().includes(id);
 return `<button class="p-rev${dn ? " done" : ""}" data-rev="${k}"><b>${dn ? "✓" : k + 1}</b><span>${t}</span></button>`; }).join("")}</div></div>` : ""}
-    ${window.WordMarks ? WordMarks.pathHTML() : ""}
+    ${(() => {
+if (!window.startGate || !(levelDone(lvl) || testMode())) return "";
+const passed = doneLessons().includes("gate-" + lvl.id), weak = window.WordMarks ? Math.min(10, WordMarks.repeatList().length) : 0;
+const last = lvlIdx === ch.levels.length - 1, nextT = last ? "экзамен главы" : `уровень ${lvlIdx + 2}`;
+const open = passed || gatePassed(ch, lvlIdx);
+return `<button class="p-gate${open ? " done" : " cur"}" id="p-gate">${open ? "" : `<div class="p-start">Дальше</div>`}
+        <span class="p-gate-ic">${passed ? "✓" : "🔁"}</span>
+        <span class="p-gate-t"><b>Повторение уровня ${lvlIdx + 1}</b><small>${passed ? `Пройдено · ${nextT} открыт · можно ещё раз` : open ? "Можно повторить слова уровня"
+: `${weak ? `Слова, которые ты плохо ${g("{m:запомнил}{f:запомнила}")}: ${weak}` : "Повтори слова уровня"} — потом откроется ${nextT}`}</small></span></button>`;
+})()}
+    ${window.WordMarks && !(window.startGate && levelDone(lvl) && !gatePassed(ch, lvlIdx)) ? WordMarks.pathHTML() : ""}
     </div>
     <div class="p-lvl-list-title">Все уровни</div>
     ${ch.levels.map((l, i) => l.soon ? `<div class="p-soon"><b>Уровень ${i + 1} · ${l.title}</b><span>скоро</span></div>`
 : `<button class="p-soon p-lvl-go${i === lvlIdx ? " sel" : ""}${levelOpen(ch, i) ? "" : " locked"}" data-lvl="${i}"><b>Уровень ${i + 1} · ${l.title}</b><span>${i === lvlIdx ? "сейчас" : levelGold(l) ? "🏅" : levelDone(l) ? "✓" : levelOpen(ch, i) ? "›" : "🔒"}</span></button>`).join("")}
-    ${(() => { const open = testMode() || ch.levels.every(levelDone), passed = doneLessons().includes("exam-" + ch.id);
+    ${(() => { const open = testMode() || (ch.levels.every(levelDone) && gatePassed(ch, ch.levels.length - 1)), passed = doneLessons().includes("exam-" + ch.id);
 return `<button class="p-soon exam p-exam${open ? " open" : " locked"}" id="p-exam"><b>📝 ${ch.exam.title}</b><span>${passed ? "сдан ✓" : open ? "открыт — вперёд!" : `после ${ch.levels.length} уровней 🔒`}</span></button>`; })()}
     <div class="p-soon next"><b>Дальше — глава ${ch.next}</b><span>🔒</span></div>`;
 if (window.HAnim && !testMode()) {
@@ -13298,21 +13396,28 @@ const q2 = document.getElementById("p-q2");
 if (q2) q2.onclick = () => startQuest(q2.dataset.q);
 const rp = document.getElementById("p-repeat");
 if (rp) rp.onclick = () => WordMarks.startRepeat();
+const gt = document.getElementById("p-gate");
+if (gt) gt.onclick = () => startGate(lvl.id);
 const tb = document.getElementById("p-taxi");
 if (tb) tb.onclick = () => showTaxi(() => showPath());
 pathView.querySelectorAll(".p-lvl-go").forEach(b => b.onclick = () => {
-if (b.classList.contains("locked")) { showToast("Сначала пройди предыдущий уровень — все уроки и квест"); vibrate("warning"); return; } store.set("level_" + ch.id, +b.dataset.lvl); renderPath();
+if (b.classList.contains("locked")) {
+const p = +b.dataset.lvl - 1;
+showToast(p >= 0 && levelDone(ch.levels[p]) ? `Сначала пройди «Повторение уровня ${p + 1}» 🔁` : "Сначала пройди предыдущий уровень — все уроки и квест");
+vibrate("warning"); return;
+}
+store.set("level_" + ch.id, +b.dataset.lvl); renderPath();
 pathView.scrollTo ? pathView.scrollTo({ top: 0, behavior: "smooth" }) : 0; window.scrollTo({ top: 0, behavior: "smooth" }); });
 const ex = document.getElementById("p-exam");
 if (ex) ex.onclick = () => {
-if (ex.classList.contains("locked")) { showToast(`Экзамен откроется, когда пройдёшь все ${ch.levels.length} уровней`); vibrate("warning"); return; }
+if (ex.classList.contains("locked")) { showToast(ch.levels.every(levelDone) ? `Сначала пройди «Повторение уровня ${ch.levels.length}» 🔁` : `Экзамен откроется, когда пройдёшь все ${ch.levels.length} уровней`); vibrate("warning"); return; }
 if (window.startExam) startExam(ch);
 };
 document.getElementById("p-quest").onclick = () => {
 if (!allDone) { showToast(`Пройди все ${lvl.lessons.length} уроков — и квест откроется`); vibrate("warning"); return; }
 if (isQ2) startQuest2(lvl.quest); else startQuest(lvl.quest);
 };
-const cur = pathView.querySelector(".p-node.current");
+const cur = pathView.querySelector(".p-node.current") || pathView.querySelector(".p-gate.cur");
 if (cur) setTimeout(() => cur.scrollIntoView({ behavior: "smooth", block: "center" }), 200);
 }
 /* ===== sync.js ===== */
@@ -13626,7 +13731,7 @@ const card = box.querySelector("#syCard"), inp = box.querySelector("#syFind");
 const draw = (res, q, stale) => {
 card.innerHTML = `<div class="set-note">Всего игроков: <b>${res.total}</b>${q ? ` · найдено: ${res.players.length}` : " · все, сверху — кто заходил недавно"}${stale ? " · <i>обновляю…</i>" : ""}</div>` +
 res.players.map((x, i) => `<button class="sy-row" data-h="${esc(x.handle)}"><b>${q ? "" : (i + 1) + ". "}${esc(x.game_name || x.name || "без имени")}</b> @${esc(x.handle)}${x.admin ? " 👑" : ""}${x.banned ? " ⛔" : ""}
-          <span>${x.tg_username ? "tg @" + esc(x.tg_username) + " · " : ""}был(а) ${dt(x.last_seen)} · 🔥 ${x.streak} · 📚 ${x.done} · ⭐ ${x.points}</span></button>`).join("");
+          <span>${x.tg_username ? "tg @" + esc(x.tg_username) + " · " : ""}был(а) ${dt(x.last_seen)} · 🔥 ${+x.streak || 0} · 📚 ${+x.done || 0} · ⭐ ${+x.points || 0}</span></button>`).join("");
 card.querySelectorAll(".sy-row").forEach(b => b.onclick = () => openPlayer(b.dataset.h));
 };
 let listSeq = 0;
@@ -13772,18 +13877,18 @@ card.innerHTML = `<div class="sy-card">
         <span>Был(а)</span><b>${dt(p.last_seen)}</b>
         <span>Согласие</span><b>${p.consent ? "✓ " + dt(p.consent) : "—"}</b>
         <span>Уроков</span><b>${p.done} (⭐ ${p.perfect}) · квестов ${p.quests}</b>
-        <span>Медали</span><b>${Object.values(p.medals || {}).join(" ") || "—"}</b>
+        <span>Медали</span><b>${Object.values(p.medals || {}).map(esc).join(" ") || "—"}</b>
         <span>Очки</span><b>${p.points_total} (сегодня ${p.points_today})</b>
-        <span>Серия</span><b>🔥 ${s.count} · лучшая ${s.best} · ❄️ ${s.freezes}</b>
+        <span>Серия</span><b>🔥 ${+s.count || 0} · лучшая ${+s.best || 0} · ❄️ ${+s.freezes || 0}</b>
         <span>Hirbis Plus</span><b>${p.plus_until > now ? "✨ до " + dt(p.plus_until) : "—"}</b>
         <span>Валюта</span><b>${p.eco ? `🥐 ${p.eco.bur} · 💎 ${p.eco.gems}` : "— (ещё не заходил в магазин)"}</b>
         <span>Статус</span><b>${banned ? "⛔ заблокирован " + (p.banned_until > 4.1e9 ? "навсегда" : "до " + dt(p.banned_until)) + (p.ban_reason ? " — " + esc(p.ban_reason) : "") : "✅ активен"}</b>
       </div>
 
       <div class="set-title">Прогресс</div>
-      <label class="sy-f"><span>🔥 Серия, дней</span><input type="number" min="0" id="syCount" value="${s.count}"></label>
-      <label class="sy-f"><span>🏆 Лучшая серия</span><input type="number" min="0" id="syBest" value="${s.best}"></label>
-      <label class="sy-f"><span>❄️ Заморозки</span><input type="number" min="0" id="syFr" value="${s.freezes}"></label>
+      <label class="sy-f"><span>🔥 Серия, дней</span><input type="number" min="0" id="syCount" value="${+s.count || 0}"></label>
+      <label class="sy-f"><span>🏆 Лучшая серия</span><input type="number" min="0" id="syBest" value="${+s.best || 0}"></label>
+      <label class="sy-f"><span>❄️ Заморозки</span><input type="number" min="0" id="syFr" value="${+s.freezes || 0}"></label>
       <label class="sy-f"><span>➕ Добавить очков</span><input type="number" id="syPts" value="0"></label>
       <label class="sy-f"><span>🥐 Добавить бурекасов (минус — забрать)</span><input type="number" id="syBurAdd" value="0"></label>
       <label class="sy-f"><span>💎 Добавить хибриллиантов (минус — забрать)</span><input type="number" id="syGemAdd" value="0"></label>
@@ -14010,7 +14115,7 @@ incomingCount = d.incoming.length; updateBar();
 const row = (x, right) => { const sk = skinOf(x); return `<div class="fr-row" data-h="${esc(x.handle)}">${head(x.avatar, x.gender, 46, sk)}
       <div class="fr-who"><b class="${sk.color.trim()}">${esc(x.name || "@" + x.handle)}${sk.badge}</b><span>@${esc(x.handle)}</span></div>${right || ""}</div>`; };
 const un = (h) => (window.chatUnread && window.chatUnread.by && window.chatUnread.by[h]) || 0;
-const stat = x => `<div class="fr-stat">🔥 ${x.streak}<small>⭐ ${x.points}</small></div>
+const stat = x => `<div class="fr-stat">🔥 ${+x.streak || 0}<small>⭐ ${+x.points || 0}</small></div>
       <button class="fr-chat" data-chat="${esc(x.handle)}" aria-label="Написать">💬${un(x.handle) ? `<i>${un(x.handle)}</i>` : ""}</button>`;
 body.innerHTML = `
       ${row(d.me, `<div class="fr-stat">Мой профиль ›</div>`).replace('class="fr-row"', 'class="fr-row fr-me"')}
@@ -14106,7 +14211,7 @@ box.innerHTML = `<div class="fr-page">
 
       <div class="fr-h">Статистика</div>
       <div class="fr-grid">
-        <div><b>🔥 ${p.streak}</b><span>серия дней</span></div>
+        <div><b>🔥 ${+p.streak || 0}</b><span>серия дней</span></div>
         <div><b>🏆 ${p.best || 0}</b><span>лучшая серия</span></div>
         <div><b>⭐ ${p.points}</b><span>очков</span></div>
         <div><b>📚 ${p.done || 0}</b><span>уроков${p.perfect ? ` · ★ ${p.perfect}` : ""}</span></div>
@@ -14188,6 +14293,7 @@ box.innerHTML = `
       <form class="ch-bar" id="chForm"><input id="chIn" maxlength="500" placeholder="${o.team ? "Написать команде…" : "Сообщение…"}" autocomplete="off">
         <button class="ch-send" id="chSend" aria-label="Отправить">➤</button></form>`;
 requestAnimationFrame(() => box.className = "show");
+if (C) clearInterval(C.timer);
 C = { key, lastId: 0, team: !!o.team, timer: null, busy: false };
 const close = () => { box.className = ""; if (C) clearInterval(C.timer); C = null; refreshUnread(); if (!document.getElementById("friends").hidden) markRows(); };
 box.querySelector("#chBack").onclick = close;
@@ -14326,7 +14432,7 @@ el.innerHTML = `<div class="tm-card${fresh ? " fresh" : ""}">
         </div>
         <div class="tm-list">${t.members.map((m, i) => `<div class="tm-row${m.me ? " me" : ""}" style="--i:${i}">
             <span class="tm-place">${i + 1}</span>${H ? H(m.avatar, m.gender, 36) : ""}
-            <div class="tm-who"><b>${esc(m.name || "@" + m.handle)}${m.owner ? " 👑" : ""}</b><span>@${esc(m.handle)} · 🔥 ${m.streak}</span></div>
+            <div class="tm-who"><b>${esc(m.name || "@" + m.handle)}${m.owner ? " 👑" : ""}</b><span>@${esc(m.handle)} · 🔥 ${+m.streak || 0}</span></div>
             <div class="tm-pts">⭐ ${m.week}</div>
             ${t.i_own && !m.me ? `<button class="fr-x" data-kick="${esc(m.handle)}" title="Убрать из команды">✕</button>` : ""}
           </div>`).join("")}</div>

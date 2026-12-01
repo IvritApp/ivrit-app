@@ -74,14 +74,28 @@ function autoIntro() {
   return true;
 }
 
+// ПОВТОРЕНИЕ ПОСЛЕ УРОВНЯ (02.12, решение владельца): уровень пройден (уроки + квест) → блок «🔁 Повторение уровня»
+// (слова, которые игрок плохо запомнил, — review.js startGate). Только после него открывается следующий уровень
+// (после последнего — экзамен главы). Засчитано: "gate-<id уровня>" в done. Кто уже начал следующий уровень
+// до этого правила — его не запираем.
+function levelStarted(l) {
+  if (!l) return false;
+  const d = doneLessons(), parts = store.get("parts", {}) || {};
+  return (l.lessons || []).some(id => d.includes(id) || parts[id] > 0) || !!store.get("quest_q-" + l.quest, false);
+}
+function gatePassed(ch, i) {
+  const l = ch.levels[i];
+  return !l || doneLessons().includes("gate-" + l.id) || levelStarted(ch.levels[i + 1])
+    || (i === ch.levels.length - 1 && doneLessons().includes("exam-" + ch.id));
+}
 // Какой уровень показывать: выбранный игроком, иначе первый ещё не пройденный (из готовых)
-// Уровень открыт, если пройден предыдущий (или включён режим тестировщика)
-function levelOpen(ch, i) { return testMode() || i === 0 || levelDone(ch.levels[i - 1]); }
+// Уровень открыт, если пройден предыдущий И повторение после него (или включён режим тестировщика)
+function levelOpen(ch, i) { return testMode() || i === 0 || (levelDone(ch.levels[i - 1]) && gatePassed(ch, i - 1)); }
 function currentLevelIdx(ch) {
   const ready = ch.levels.map((l, i) => l.soon ? -1 : i).filter(i => i >= 0);
   const picked = store.get("level_" + ch.id, null);
   if (picked !== null && ready.includes(picked) && levelOpen(ch, picked)) return picked;
-  const open = ready.find(i => !levelDone(ch.levels[i]));
+  const open = ready.find(i => !levelDone(ch.levels[i]) || !gatePassed(ch, i));
   return open !== undefined ? open : ready[ready.length - 1];
 }
 // Значок квеста: нарисованный подарок (places.js) или старая картинка-файл
@@ -162,12 +176,22 @@ function renderPath() {
       <div class="p-review-h">🔁 Повторение после квеста <small>${reviewDoneN(lvl.id)} из ${reviewCount}</small></div>
       <div class="p-review-row">${reviewTitles.map((t, k) => { const id = `rev-${lvl.id}-${k + 1}`, dn = doneLessons().includes(id);
         return `<button class="p-rev${dn ? " done" : ""}" data-rev="${k}"><b>${dn ? "✓" : k + 1}</b><span>${t}</span></button>`; }).join("")}</div></div>` : ""}
-    ${window.WordMarks ? WordMarks.pathHTML() : ""}
+    ${(() => {                                                       // 🔁 Повторение уровня — между уровнями
+      if (!window.startGate || !(levelDone(lvl) || testMode())) return "";
+      const passed = doneLessons().includes("gate-" + lvl.id), weak = window.WordMarks ? Math.min(10, WordMarks.repeatList().length) : 0;
+      const last = lvlIdx === ch.levels.length - 1, nextT = last ? "экзамен главы" : `уровень ${lvlIdx + 2}`;
+      const open = passed || gatePassed(ch, lvlIdx);
+      return `<button class="p-gate${open ? " done" : " cur"}" id="p-gate">${open ? "" : `<div class="p-start">Дальше</div>`}
+        <span class="p-gate-ic">${passed ? "✓" : "🔁"}</span>
+        <span class="p-gate-t"><b>Повторение уровня ${lvlIdx + 1}</b><small>${passed ? `Пройдено · ${nextT} открыт · можно ещё раз` : open ? "Можно повторить слова уровня"
+          : `${weak ? `Слова, которые ты плохо ${g("{m:запомнил}{f:запомнила}")}: ${weak}` : "Повтори слова уровня"} — потом откроется ${nextT}`}</small></span></button>`;
+    })()}
+    ${window.WordMarks && !(window.startGate && levelDone(lvl) && !gatePassed(ch, lvlIdx)) ? WordMarks.pathHTML() : ""}
     </div>
     <div class="p-lvl-list-title">Все уровни</div>
     ${ch.levels.map((l, i) => l.soon ? `<div class="p-soon"><b>Уровень ${i + 1} · ${l.title}</b><span>скоро</span></div>`
       : `<button class="p-soon p-lvl-go${i === lvlIdx ? " sel" : ""}${levelOpen(ch, i) ? "" : " locked"}" data-lvl="${i}"><b>Уровень ${i + 1} · ${l.title}</b><span>${i === lvlIdx ? "сейчас" : levelGold(l) ? "🏅" : levelDone(l) ? "✓" : levelOpen(ch, i) ? "›" : "🔒"}</span></button>`).join("")}
-    ${(() => { const open = testMode() || ch.levels.every(levelDone), passed = doneLessons().includes("exam-" + ch.id);
+    ${(() => { const open = testMode() || (ch.levels.every(levelDone) && gatePassed(ch, ch.levels.length - 1)), passed = doneLessons().includes("exam-" + ch.id);
       return `<button class="p-soon exam p-exam${open ? " open" : " locked"}" id="p-exam"><b>📝 ${ch.exam.title}</b><span>${passed ? "сдан ✓" : open ? "открыт — вперёд!" : `после ${ch.levels.length} уровней 🔒`}</span></button>`; })()}
     <div class="p-soon next"><b>Дальше — глава ${ch.next}</b><span>🔒</span></div>`;
 
@@ -203,21 +227,28 @@ function renderPath() {
   if (q2) q2.onclick = () => startQuest(q2.dataset.q);
   const rp = document.getElementById("p-repeat");                 // «🔁 Повтори слова» — слова, которые игрок отметил «повторить» (wordmarks.js)
   if (rp) rp.onclick = () => WordMarks.startRepeat();
+  const gt = document.getElementById("p-gate");                   // 🔁 Повторение уровня (review.js) — открывает следующий уровень
+  if (gt) gt.onclick = () => startGate(lvl.id);
   const tb = document.getElementById("p-taxi");
   if (tb) tb.onclick = () => showTaxi(() => showPath());
   pathView.querySelectorAll(".p-lvl-go").forEach(b => b.onclick = () => {
-    if (b.classList.contains("locked")) { showToast("Сначала пройди предыдущий уровень — все уроки и квест"); vibrate("warning"); return; } store.set("level_" + ch.id, +b.dataset.lvl); renderPath();
+    if (b.classList.contains("locked")) {
+      const p = +b.dataset.lvl - 1;
+      showToast(p >= 0 && levelDone(ch.levels[p]) ? `Сначала пройди «Повторение уровня ${p + 1}» 🔁` : "Сначала пройди предыдущий уровень — все уроки и квест");
+      vibrate("warning"); return;
+    }
+    store.set("level_" + ch.id, +b.dataset.lvl); renderPath();
     pathView.scrollTo ? pathView.scrollTo({ top: 0, behavior: "smooth" }) : 0; window.scrollTo({ top: 0, behavior: "smooth" }); });
   // экзамен главы (parts.js startExam): открывается, когда пройдены все уровни главы
   const ex = document.getElementById("p-exam");
   if (ex) ex.onclick = () => {
-    if (ex.classList.contains("locked")) { showToast(`Экзамен откроется, когда пройдёшь все ${ch.levels.length} уровней`); vibrate("warning"); return; }
+    if (ex.classList.contains("locked")) { showToast(ch.levels.every(levelDone) ? `Сначала пройди «Повторение уровня ${ch.levels.length}» 🔁` : `Экзамен откроется, когда пройдёшь все ${ch.levels.length} уровней`); vibrate("warning"); return; }
     if (window.startExam) startExam(ch);
   };
   document.getElementById("p-quest").onclick = () => {
     if (!allDone) { showToast(`Пройди все ${lvl.lessons.length} уроков — и квест откроется`); vibrate("warning"); return; }
     if (isQ2) startQuest2(lvl.quest); else startQuest(lvl.quest);   // 23.11: новый квест «что сказал — то появилось», если он готов
   };
-  const cur = pathView.querySelector(".p-node.current");
+  const cur = pathView.querySelector(".p-node.current") || pathView.querySelector(".p-gate.cur");   // уроки пройдены — к «Повторению уровня»
   if (cur) setTimeout(() => cur.scrollIntoView({ behavior: "smooth", block: "center" }), 200);
 }

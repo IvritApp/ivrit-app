@@ -9,7 +9,8 @@
   const N = TITLES.length;
   function levelById(id) { const ch = course && course.chapters[0]; return ch ? ch.levels.find(l => l.id === id) : null; }
   async function levelData(lvl) {
-    const all = await Promise.all(lvl.lessons.map(id => fetch(`content/${COURSE_LANG}/lessons/${id}.json`).then(r => r.json()).catch(() => null)));
+    const one = (id) => (typeof getLesson === "function" ? getLesson(id) : fetch(`content/${COURSE_LANG}/lessons/${id}.json`).then(r => r.json())).catch(() => null);   // getLesson — с кэшем
+    const all = await Promise.all(lvl.lessons.map(one));
     const words = [], phrases = [], seen = new Set();
     all.filter(Boolean).forEach(d => {
       d.words.slice(0, d.newCount || d.words.length).forEach(w => { if (!seen.has(w.he)) { seen.add(w.he); words.push(w); } });
@@ -50,6 +51,38 @@
     });
     return { id: `rev-${levelId}-${k + 1}`, level: "A1", title: `🔁 ${TITLES[k]}`, words: ws, newCount: Math.min(ws.length, 8), exercises: exs, phrases: ps, review: true };
   };
+  // ---------- ПОВТОРЕНИЕ ПОСЛЕ УРОВНЯ (02.12, решение владельца; замок — path.js gatePassed) ----------
+  // Слова, которые игрок плохо запомнил (WordMarks «🔁 Повторить» — с ошибкой или отмеченные сам, из ВСЕХ пройденных уровней),
+  // + слова этого уровня (сначала не «Запомнил»), чтобы набралось не меньше 8. Каждое слово — задание, потом «найди пары»,
+  // слабые слова — ещё раз другим заданием. Сердечки не тратит (review). id "gate-<уровень>" → done → открыт следующий уровень.
+  let gateBusy = false;
+  window.startGate = async function (levelId) {
+    const lvl = levelById(levelId);
+    if (!lvl) return showToast("Не получилось собрать повторение 😕");
+    if (gateBusy) return;                                             // двойное нажатие — не запускаем дважды
+    gateBusy = true;
+    const fromPath = !document.getElementById("path").hidden;
+    let words;
+    try { words = (await levelData(lvl)).words; } catch (e) { words = []; } finally { gateBusy = false; }
+    if (fromPath && document.getElementById("path").hidden) return;    // пока грузилось, игрок ушёл с дорожки — урок не открываем
+    const WM = window.WordMarks, G = (s) => (typeof g === "function" ? g(s) : s);
+    const norm = WM ? WM.norm : (s) => s;
+    const flat = (w) => Object.assign({}, w, { he: G(w.he), tr: G(w.tr), ru: G(w.ru) });
+    const seen = new Set(), take = (w) => !seen.has(norm(w.he)) && seen.add(norm(w.he));
+    const weak = (WM ? WM.repeatList().slice(-10).reverse() : []).map(w => Object.assign(flat(w), { _rep: true })).filter(take);
+    const pool = shuf(words).map(flat);
+    const pad = pool.filter(w => !(WM && WM.known(w))).concat(pool.filter(w => WM && WM.known(w))).filter(take).slice(0, Math.max(0, 8 - weak.length));
+    const ws = weak.concat(pad);
+    if (ws.length < 4) return showToast("Не получилось собрать повторение — проверь интернет 😕");
+    const T = ["choose_translation", "listen", "choose_hebrew"];
+    const ex = ws.map((_, i) => ({ type: T[i % 3], word: i }));
+    ex.push({ type: "match_pairs" });
+    weak.forEach((_, i) => ex.push({ type: T[(i + 1) % 3], word: i }));      // плохо запомненные — второй раз, другим заданием
+    const n = course.chapters[0].levels.indexOf(lvl) + 1;
+    if (window.track) track("repeat_start", "gate-" + levelId);
+    startLesson({ id: "gate-" + levelId, level: "A1", title: `🔁 Повторение уровня ${n}`, words: ws, newCount: ws.length, phrases: [], exercises: ex, review: true });
+  };
+
   window.reviewCount = N;
   window.reviewTitles = TITLES;
   // уровень помечен «нужно повторение» после трудного квеста

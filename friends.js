@@ -77,7 +77,7 @@
     const row = (x, right) => { const sk = skinOf(x); return `<div class="fr-row" data-h="${esc(x.handle)}">${head(x.avatar, x.gender, 46, sk)}
       <div class="fr-who"><b class="${sk.color.trim()}">${esc(x.name || "@" + x.handle)}${sk.badge}</b><span>@${esc(x.handle)}</span></div>${right || ""}</div>`; };
     const un = (h) => (window.chatUnread && window.chatUnread.by && window.chatUnread.by[h]) || 0;
-    const stat = x => `<div class="fr-stat">🔥 ${x.streak}<small>⭐ ${x.points}</small></div>
+    const stat = x => `<div class="fr-stat">🔥 ${+x.streak || 0}<small>⭐ ${+x.points || 0}</small></div>
       <button class="fr-chat" data-chat="${esc(x.handle)}" aria-label="Написать">💬${un(x.handle) ? `<i>${un(x.handle)}</i>` : ""}</button>`;
     body.innerHTML = `
       ${row(d.me, `<div class="fr-stat">Мой профиль ›</div>`).replace('class="fr-row"', 'class="fr-row fr-me"')}
@@ -177,7 +177,7 @@
 
       <div class="fr-h">Статистика</div>
       <div class="fr-grid">
-        <div><b>🔥 ${p.streak}</b><span>серия дней</span></div>
+        <div><b>🔥 ${+p.streak || 0}</b><span>серия дней</span></div>
         <div><b>🏆 ${p.best || 0}</b><span>лучшая серия</span></div>
         <div><b>⭐ ${p.points}</b><span>очков</span></div>
         <div><b>📚 ${p.done || 0}</b><span>уроков${p.perfect ? ` · ★ ${p.perfect}` : ""}</span></div>

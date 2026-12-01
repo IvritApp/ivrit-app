@@ -493,7 +493,9 @@ function goBack() {
   // открытые окна «Точно выйти?» / «Сердечки кончились» закрываем — иначе висят поверх дорожки (и выход посчитался бы дважды)
   const tipW = document.getElementById("tipSheet");                 // «💡 Совет» перед уроком: закрыть и остаться на дорожке (урок не начинается)
   if (tipW) { tipW.remove(); return; }
+  if (!document.getElementById("quest").hidden && window.q2AskExit && q2AskExit()) return;   // новый квест: сначала «Выйти из квеста?»
   if (!document.getElementById("quest").hidden && window.q2Hush) q2Hush();   // новый квест: голос и микрофон — стоп
+  if (window.cardMicStop) { try { cardMicStop(); } catch (e) {} }       // 🎤 на карточке «Новое слово» мог ещё слушать
   const csW = document.getElementById("csPlay");                    // кат-сцена (cutscene.js): закрыть, квест не начинать
   if (csW) { if (csW._stop) csW._stop(); csW.remove(); return; }
   const hpW = document.getElementById("heroPick");                  // «Выбери героя»: закрыть без выбора
@@ -533,6 +535,7 @@ function setIconHero(lessonId) {
 function startLesson(id) {
   // уроки повторения собираются на лету (review.js)
   if (typeof id === "string" && id.startsWith("rev-") && window.startReview) { const m = id.match(/^rev-(.+)-(\d+)$/); if (m) { startReview(m[1], +m[2] - 1); return; } }
+  if (typeof id === "string" && id.startsWith("gate-") && window.startGate) { startGate(id.slice(5)); return; }   // повторение после уровня (review.js)
   const given = typeof id === "object" && id ? id : null;
   if (given) id = given.id;
   // сердечки кончились — урок не начинаем (тренировка и повторение — можно)
@@ -1198,6 +1201,7 @@ function showFinish() {
   if (lesson.practice && window.Hearts) Hearts.gain(1);              // тренировка вернула сердечко
   if (window.track) track("lesson_end", lessonTag(lesson));
   const noMark = lesson.practice || lesson.id === "repeat";            // тренировка и «🔁 Повтори слова» — не уроки, в done/perfect не пишем
+  const gateFirst = String(lesson.id).startsWith("gate-") && !doneLessons().includes(lesson.id);   // повторение уровня пройдено впервые
   if (!isPart && !noMark) markDone(lesson.id);
   window.streakHold = !!window.HAnim;                     // экран серии покажем сами — после праздника (см. конец функции)
   if (typeof streakDone === "function") streakDone();     // день засчитан в серию
@@ -1252,6 +1256,9 @@ function showFinish() {
       <div class="bonus" id="bonus"></div>
 
       ${left === 0 ? `<div class="unlock">🎉 Все ${lvl.lessons.length} уроков пройдены — <b>квест «${lvl.questTitle || lvl.title}» открыт!</b></div>` : ""}
+      ${gateFirst ? (() => { const C = course.chapters[0], L = C.levels, k = L.findIndex(l => "gate-" + l.id === lesson.id);
+        if (k >= 0 && k + 1 < L.length) store.set("level_" + C.id, k + 1);   // «Дальше» — сразу на дорожку нового уровня
+        return k >= 0 ? `<div class="unlock">🎉 Повторение пройдено — <b>${k + 1 < L.length ? `уровень ${k + 2} «${L[k + 1].title}» открыт!` : "экзамен главы открыт!"}</b></div>` : ""; })() : ""}
       ${isPart && pr.next >= 0
         ? `<button class="btn blue" id="finNext">Дальше: часть ${pr.next + 1} из ${lesson.partsTotal}</button>
            <button class="btn ghost" onclick="showPath()">На дорожку</button>`

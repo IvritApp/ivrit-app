@@ -177,7 +177,7 @@
           data.exercises.splice(at, 0, { type: "build_phrase", phrase: data.phrases.length - 1 });
         });
       }));
-      Promise.all(extras).then(run);
+      Promise.all(extras).then(run).catch(() => { starting = 0; });
     }).catch(() => { starting = 0; startLesson(id); });           // нет файла / нет сети — как раньше
   };
   let starting = 0;                                               // часть уже запускается (двойное нажатие не запустит урок дважды)

@@ -211,6 +211,7 @@
       if (micOn(api)) { T = setTimeout(() => call(i), 900); return; }
       const n = q.seq[i]; if (n == null) return;
       q.i = i; q.cur = n;
+      api.hint(`Слушай номера. Твой — ${q.mine}. Позовут — отзовись 🙂`);   // новый вызов — старая «Это не твой номер!» уходит
       api.Q.seller = s.R.call || "📢";
       api.say(callOf(n));
       if (n !== q.mine) T = setTimeout(() => { q.cur = null; call(i + 1); }, 4800);

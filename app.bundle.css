@@ -3736,7 +3736,20 @@ background: linear-gradient(135deg, #5b8cff, #7c5cff); color: #fff; font-weight:
 .p-num-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .p-num-t b { font-size: 16px; }
 .p-num-t small { font-size: 13px; color: var(--hint); }
-.p-num .p-start { position: absolute; top: -14px; left: 50%; transform: translateX(-50%); }
+.p-num .p-start { position: absolute; top: -14px; left: 50%; translate: -50% 0; }
+.p-gate { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; max-width: 340px; margin: 18px auto 6px; padding: 12px 14px;
+border: 2px solid #ffd59a; border-bottom-width: 4px; border-radius: 20px; background: #fff7ea; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.p-gate.cur { border-color: #ff9f1c; background: #fff0d9; box-shadow: 0 0 0 4px rgba(255,159,28,.18); animation: pGate 1.8s ease-in-out infinite; }
+.p-gate.done { border-color: #bfe8a6; background: #f2fbec; }
+.p-gate:active { transform: translateY(2px); border-bottom-width: 2px; }
+.p-gate-ic { flex: none; width: 52px; height: 52px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+background: linear-gradient(135deg, #ffb238, #ff7a1c); color: #fff; font-weight: 900; font-size: 24px; }
+.p-gate.done .p-gate-ic { background: #58cc02; }
+.p-gate-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.p-gate-t b { font-size: 16px; }
+.p-gate-t small { font-size: 13px; color: var(--hint); }
+.p-gate .p-start { position: absolute; top: -14px; left: 50%; translate: -50% 0; }
+@keyframes pGate { 50% { box-shadow: 0 0 0 8px rgba(255,159,28,.12); } }
 .nm-focus { min-height: 128px; margin: 8px 0 14px; display: flex; align-items: stretch; }
 .nm-hint { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--hint); font-size: 15px;
 border: 2px dashed var(--soft); border-radius: 22px; padding: 12px; }

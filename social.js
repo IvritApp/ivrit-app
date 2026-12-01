@@ -52,6 +52,7 @@
       <form class="ch-bar" id="chForm"><input id="chIn" maxlength="500" placeholder="${o.team ? "Написать команде…" : "Сообщение…"}" autocomplete="off">
         <button class="ch-send" id="chSend" aria-label="Отправить">➤</button></form>`;
     requestAnimationFrame(() => box.className = "show");
+    if (C) clearInterval(C.timer);                                     // чат открыли ещё раз — старый опрос стоп (иначе вечный второй таймер)
     C = { key, lastId: 0, team: !!o.team, timer: null, busy: false };
     const close = () => { box.className = ""; if (C) clearInterval(C.timer); C = null; refreshUnread(); if (!document.getElementById("friends").hidden) markRows(); };
     box.querySelector("#chBack").onclick = close;
@@ -196,7 +197,7 @@
         </div>
         <div class="tm-list">${t.members.map((m, i) => `<div class="tm-row${m.me ? " me" : ""}" style="--i:${i}">
             <span class="tm-place">${i + 1}</span>${H ? H(m.avatar, m.gender, 36) : ""}
-            <div class="tm-who"><b>${esc(m.name || "@" + m.handle)}${m.owner ? " 👑" : ""}</b><span>@${esc(m.handle)} · 🔥 ${m.streak}</span></div>
+            <div class="tm-who"><b>${esc(m.name || "@" + m.handle)}${m.owner ? " 👑" : ""}</b><span>@${esc(m.handle)} · 🔥 ${+m.streak || 0}</span></div>
             <div class="tm-pts">⭐ ${m.week}</div>
             ${t.i_own && !m.me ? `<button class="fr-x" data-kick="${esc(m.handle)}" title="Убрать из команды">✕</button>` : ""}
           </div>`).join("")}</div>

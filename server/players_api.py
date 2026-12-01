@@ -351,7 +351,7 @@ def player_public(c, r):
             return json.loads(st[k]) if k in st else d
         except Exception:
             return d
-    streak = js("streak", {})
+    streak = clean_streak(js("streak", {}))
     points = sum(safe_int(st[k]) for k in st if k.startswith("points_"))
     d = today_msk()
     return {
@@ -359,11 +359,11 @@ def player_public(c, r):
         "name": r["name"], "tg_username": r["tg_username"], "tg_id": r["tg_id"],
         "created": r["created"], "last_seen": r["last_seen"], "ver": r["ver"], "consent": r["consent"],
         "banned_until": r["banned_until"], "ban_reason": r["ban_reason"], "admin": bool(r["admin"]),
-        "profile": js("profile", None),
-        "streak": {"count": streak.get("count", 0), "best": streak.get("best", 0),
-                   "freezes": streak.get("freezes", 1), "last": streak.get("last")},
+        "profile": clean_profile(js("profile", None)) or None,
+        "streak": streak,
         "points_total": points, "points_today": safe_int(st.get(f"points_{d.year}-{d.month}-{d.day}", "0")),
-        "done": len(js("done", [])), "perfect": len(js("perfect", [])), "medals": js("medals", {}),
+        "done": len(js("done", []) or []) if isinstance(js("done", []), list) else 0,
+        "perfect": len(js("perfect", [])) if isinstance(js("perfect", []), list) else 0, "medals": clean_medals(js("medals", {})),
         "quests": len([k for k in st if k.startswith("quest_q-")]),
         "plus_until": plus_until(c, r["tg_id"]),
         "eco": (lambda w: {"bur": w["bur"], "gems": w["gems"]} if w else None)(
@@ -371,10 +371,52 @@ def player_public(c, r):
     }
 
 
+# ЧИСТКА ДАННЫХ ИЗ ПРОГРЕССА (02.12, критик: XSS через «серию»/«медали» — прогресс присылает телефон, верить ему нельзя).
+# Всё, что сервер показывает ДРУГИМ людям (друзьям, команде, админу), — только числа, короткие строки и известные значения.
+def clean_streak(s):
+    s = s if isinstance(s, dict) else {}
+    last = s.get("last")
+    return {"count": max(0, min(100000, safe_int(s.get("count")))), "best": max(0, min(100000, safe_int(s.get("best")))),
+            "freezes": max(0, min(9, safe_int(s.get("freezes"), 1))),
+            "last": last[:10] if isinstance(last, str) and re.fullmatch(r"\d{4}-\d{1,2}-\d{1,2}", last[:10]) else None}
+
+
+def clean_medals(m):
+    if not isinstance(m, dict):
+        return {}
+    return {k: v for k, v in list(m.items())[:20] if isinstance(k, str) and re.fullmatch(r"[A-Za-z0-9]{1,8}", k) and v in ("gold", "silver", "bronze")}
+
+
+def clean_flat(d, keys=40, slen=40):
+    """Словарь простых значений: числа, да/нет, короткие строки (вложенные — тоже так, один уровень)."""
+    if not isinstance(d, dict):
+        return {}
+    out = {}
+    for k, v in list(d.items())[:keys]:
+        if not isinstance(k, str) or len(k) > 30:
+            continue
+        if isinstance(v, bool) or (isinstance(v, (int, float)) and abs(v) < 1e9):
+            out[k] = v
+        elif isinstance(v, str) and len(v) <= slen:
+            out[k] = v
+    return out
+
+
+def clean_profile(p):
+    if not isinstance(p, dict):
+        return {}
+    out = clean_flat(p)
+    out["name"] = str(p.get("name") or "")[:20]
+    out["gender"] = p.get("gender") if p.get("gender") in ("m", "f") else None
+    if isinstance(p.get("avatar"), dict):
+        out["avatar"] = clean_flat(p["avatar"])
+    return out
+
+
 def streak_alive(streak):
-    last = streak.get("last")
+    s = clean_streak(streak)
     y = today_msk(-1)
-    return streak.get("count", 0) if last and last >= f"{y.year}-{y.month:02d}-{y.day:02d}" else 0
+    return s["count"] if s["last"] and s["last"] >= f"{y.year}-{y.month:02d}-{y.day:02d}" else 0
 
 
 def profile_card(c, r, full=True):
@@ -385,16 +427,17 @@ def profile_card(c, r, full=True):
             return json.loads(st[k]) if k in st else d
         except Exception:
             return d
-    prof = js("profile", {}) or {}
-    streak = js("streak", {}) or {}
+    prof = clean_profile(js("profile", {}))
+    streak = clean_streak(js("streak", {}))
+    lst = lambda k: (lambda v: len(v) if isinstance(v, list) else 0)(js(k, []))
     eq = c.execute("SELECT frame, color, badge FROM equip WHERE tg_id=?", (r["tg_id"],)).fetchone()
-    out = {"handle": r["handle"], "name": prof.get("name") or (r["name"] or "").split(" ")[0], "gender": prof.get("gender"),
+    out = {"handle": r["handle"], "name": prof.get("name") or (r["name"] or "").split(" ")[0][:20], "gender": prof.get("gender"),
            "avatar": prof.get("avatar"), "streak": streak_alive(streak),
            "skin": {"frame": eq[0], "color": eq[1], "badge": eq[2]} if eq else {},
            "points": sum(safe_int(st[k]) for k in st if k.startswith("points_")), "admin": bool(r["admin"])}
     if full:
-        out.update({"nicks": nicks_of(c, r["tg_id"]), "best": streak.get("best", 0), "done": len(js("done", [])),
-                    "perfect": len(js("perfect", [])), "medals": js("medals", {}), "created": r["created"],
+        out.update({"nicks": nicks_of(c, r["tg_id"]), "best": streak["best"], "done": lst("done"),
+                    "perfect": lst("perfect"), "medals": clean_medals(js("medals", {})), "created": r["created"],
                     "course": {"lang": "he", "title": "Иврит", "level": "A1"}})
     return out
 
@@ -999,12 +1042,17 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "not found"})
 
     def do_POST(self):
-        n = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            return self.send_json(400, {"error": "bad length"})
         if n <= 0 or n > 400_000:
             return self.send_json(413, {"error": "too big"})
         try:
             p = json.loads(self.rfile.read(n))
         except Exception:
+            return self.send_json(400, {"error": "bad json"})
+        if not isinstance(p, dict):                                   # [] или "строка" вместо объекта — не роняем обработчик
             return self.send_json(400, {"error": "bad json"})
         user = check_init_data(p.get("initData", ""))
         if not user or not user.get("id"):
@@ -1174,7 +1222,7 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, me(error="Это награда ивента — её не купить 🙂", eco=eco_me(c, uid))
                 if it.get("slot") and c.execute("SELECT 1 FROM inventory WHERE tg_id=? AND item=?", (uid, key)).fetchone():
                     return 200, me(error="Это уже твоё 🙂", eco=eco_me(c, uid))
-                if key == "nick_slot" and r["nick_limit"] == UNLIMITED:
+                if key == "nick_slot" and (r["nick_limit"] == UNLIMITED or limit_of(r) == UNLIMITED):   # у админа лимит и так ∞
                     return 200, me(error="У тебя и так ников без ограничений 🙂", eco=eco_me(c, uid))
                 have = w["bur"] if it["cur"] == "bur" else w["gems"]
                 if have < it["price"]:
@@ -1315,7 +1363,9 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/hapi/chat/report":                        # пожаловаться на сообщение
                 mid = int(p.get("id") or 0)
                 m = c.execute("SELECT * FROM messages WHERE id=?", (mid,)).fetchone()
-                if not m:
+                tm = team_of(c, uid)
+                # жаловаться можно только на то, что тебе прислали (личное) или что написано в твоей команде — иначе чужие письма читались бы перебором id
+                if not m or not ((m["receiver"] and m["receiver"] == uid) or (m["team_id"] and tm and m["team_id"] == tm["id"])):
                     return 200, {"error": "Сообщение не найдено"}
                 c.execute("INSERT OR IGNORE INTO chat_reports VALUES (?,?,?)", (mid, uid, now))
                 c.execute("INSERT INTO admin_log VALUES (?,?,?,?)", (now, r["handle"], str(m["sender"]),
