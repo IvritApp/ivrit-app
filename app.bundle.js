@@ -1,5 +1,5 @@
 /* Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы */
-window.APP_V = "202611301941"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202611302050"; window.ALPHABET_V = window.APP_V;
 
 /* ===== avatar.js ===== */
 try {
@@ -6651,7 +6651,7 @@ let currentAudio = null;
 // Имя = ttsName(текст) — тот же хэш, что в скрипте (FNV-1a 32 + длина). Нет файла — говорит устройство, как раньше.
 let ttsIndex = null;
 const ttsReady = fetch(`content/${COURSE_LANG}/audio/tts/index.json?v=${Math.floor(Date.now() / 4194304)}`).then(r => r.ok ? r.json() : null)
-  .then(j => { if (j) ttsIndex = { v: j.v, m: new Set(j.m || []), f: new Set(j.f || []) }; }).catch(() => {});
+  .then(j => { if (j) ttsIndex = { v: j.v, m: new Set(j.m || []), f: new Set(j.f || []), r: j.r || {} }; }).catch(() => {});
 // Один постоянный плеер: на iPhone звук без нажатия разрешён только плееру, который хоть раз запустили по нажатию.
 // Поэтому при первом касании экрана «разблокируем» его тишиной, а дальше только меняем src.
 const ttsPlayer = typeof Audio === "function" ? new Audio() : null;
@@ -6679,7 +6679,9 @@ function ttsName(s) {
 function ttsFile(text, voice) {
   if (!ttsIndex || !text) return null;
   const v = voice || (profile && profile.gender === "f" ? "f" : "m"), n = ttsName(text);
-  return ttsIndex[v].has(n) ? `content/${COURSE_LANG}/audio/tts/${v}/${n}.mp3?v=${ttsIndex.v}` : null;
+  if (!ttsIndex[v].has(n)) return null;
+  const r = ttsIndex.r[v] && ttsIndex.r[v][n];                  // переозвучен (ударение) — новый ?v, чтобы не играл старый из кэша
+  return `content/${COURSE_LANG}/audio/tts/${v}/${n}.mp3?v=${ttsIndex.v}${r ? "." + r : ""}`;
 }
 function speak(text, opts) {
   const audio = opts && opts.audio;
