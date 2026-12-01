@@ -67,8 +67,10 @@ function autoIntro() {
   const lvl = course.chapters[0].levels[0];
   if (lvl.intro !== "taxi" || store.get("taxiSeen", false) || autoIntro.tried) return false;
   autoIntro.tried = true;
-  // после такси — сразу первый урок (его часть 1 начинается с карточек новых слов)
-  showTaxi(() => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]));
+  // после такси — сразу первый урок (его часть 1 начинается с карточек новых слов);
+  // 01.12: а если цифры ещё не пройдены — сначала «Цифры 0–10» (numbers.js), из них — в первый урок
+  const lesson1 = () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]);
+  showTaxi(() => (window.Numbers && !Numbers.done()) ? openNumbers({ fromPath: true, next: lesson1 }) : lesson1());
   return true;
 }
 
@@ -106,13 +108,22 @@ function renderPath() {
   const isQ2 = !!(window.startQuest2 && (window.Q2_READY || []).includes(lvl.quest));   // у уровня есть новый квест (quest2.js)
   const nextIdx = lvl.lessons.findIndex(id => !done.includes(id));   // первый непройденный
 
+  // 01.12 (тестеры): «Цифры 0–10» — ШАГ 0 перед первым уроком главы (не отдельный раздел, как алфавит). Не блокирует уроки,
+  // но новичку «Старт» стоит на цифрах, а первый урок сначала ведёт к ним (numbers.js, засчитано — «Проверь себя» ≥ 5 из 6)
+  const numStep = lvlIdx === 0 && !!window.Numbers;
+  const numDone = !numStep || Numbers.done();
+  const numFirst = numStep && !numDone && !done.some(id => /^a1-/.test(id));   // совсем новичок — начинает с цифр
+  const numHTML = numStep ? `<button class="p-num${numDone ? " done" : numFirst ? " cur" : ""}" id="p-num">
+      ${numFirst ? `<div class="p-start">Старт</div>` : ""}<span class="p-num-ic">${numDone ? "✓" : "123"}</span>
+      <span class="p-num-t"><b>Шаг 0 · Цифры от 0 до 10</b><small>${numDone ? "Пройдено · можно повторить" : "Научись считать — 5 минут"}</small></span></button>` : "";
+
   // змейка: смещение кружков влево-вправо
   const offs = [0, 60, 90, 60, 0, -60, -90];
   const nodes = lvl.lessons.map((id, k) => {
     const st = done.includes(id) ? (gold.includes(id) ? "done gold" : "done") : (k === nextIdx || testMode()) ? "current" : "locked";
     const icon = st === "done gold" ? "★" : st === "done" ? "✓" : st === "locked" ? "🔒" : (k + 1);
     return `<div class="p-node-wrap${st === "current" && k === nextIdx ? " cur" : ""}" style="transform:translateX(${offs[k % offs.length]}px)">
-      ${st === "current" && k === nextIdx ? `<div class="p-start">Старт</div>` : ""}
+      ${st === "current" && k === nextIdx && !numFirst ? `<div class="p-start">Старт</div>` : ""}
       <button class="p-node ${st}" data-lesson="${id}" data-k="${k}">${icon}</button>
       <div class="p-label">Урок ${k + 1}</div>
     </div>`;
@@ -121,7 +132,7 @@ function renderPath() {
   // 21.11: «для тупых» — пока не пройден ни один урок, не грузим новичка медалями и правилами «золотого уровня»
   pathView.classList.toggle("p-fresh", !testMode() && !done.some(id => /^a1-/.test(id)));
   pathView.innerHTML = `
-    <button class="p-settings" id="p-settings" aria-label="Настройки">⚙️</button>
+    <div class="p-nav"><button class="hb-back" id="p-back">‹ Назад</button><button class="p-settings" id="p-settings" aria-label="Настройки">⚙️</button></div>
     ${testMode() ? `<div class="p-test">🔓 Режим тестировщика: всё открыто</div>` : ""}
     <div class="p-chapter">
       <div class="p-ch-badge">${ch.id}</div>
@@ -140,6 +151,7 @@ function renderPath() {
       <div class="p-level-bar"><div style="width:${done.filter(id => lvl.lessons.includes(id)).length / lvl.lessons.length * 100}%"></div></div>
     </div>
     ${lvl.introButton ? `<button class="p-scene" id="p-taxi">${lvl.introButton}</button>` : ""}
+    ${numHTML}
     <div class="p-track">${nodes}</div>
     <button class="p-quest ${allDone ? (questDone ? (questGold ? "done gold" : "done") : "open") : "locked"}" id="p-quest">
       ${questIcon(lvl.questImg)}
@@ -174,13 +186,18 @@ function renderPath() {
   pathView.querySelectorAll(".p-node").forEach(b => b.onclick = () => {
     if (b.classList.contains("locked")) { showToast("Сначала пройди предыдущий урок"); vibrate("warning"); return; }
     const id = b.dataset.lesson;
-    const go = (k) => window.startLessonPart ? startLessonPart(id, k) : startLesson(id);
+    const go0 = (k) => window.startLessonPart ? startLessonPart(id, k) : startLesson(id);
+    // совсем новичок нажал «Урок 1», а цифры не прошёл — сначала цифры, после них сразу урок
+    const go = (k) => (numFirst && +b.dataset.k === 0) ? openNumbers({ fromPath: true, next: () => go0(k) }) : go0(k);
     const run = (k) => { if (+b.dataset.k === 0 && lvl.intro === "taxi" && !store.get("taxiSeen", false)) showTaxi(() => go(k)); else go(k); };
     // как в Duolingo: нажал кружок — под ним окошко «Урок 1 · часть 2 из 4 · НАЧАТЬ» (parts.js)
     if (window.partsPopover) partsPopover(b, +b.dataset.k, run); else run();
   });
   if (window.partsDecorate) partsDecorate(lvl, pathView);
+  const pn = document.getElementById("p-num");
+  if (pn) pn.onclick = () => openNumbers({ fromPath: true, next: numDone ? null : () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]) });
   document.getElementById("p-settings").onclick = openSettings;
+  document.getElementById("p-back").onclick = () => window.goBack ? goBack() : showHome();
   pathView.querySelectorAll(".p-rev").forEach(b => b.onclick = () => startReview(lvl.id, +b.dataset.rev));
   const q2 = document.getElementById("p-q2");                      // старый квест уровня (quest.js) — только тестировщику, для сравнения
   if (q2) q2.onclick = () => startQuest(q2.dataset.q);

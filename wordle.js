@@ -58,7 +58,7 @@
   function render() {
     const v = view();
     v.innerHTML = `
-      <div class="wd-top"><div class="wd-title">Вордл <span>слово дня</span></div>
+      <div class="wd-top"><button class="mg-back wd-back" id="wdBack" aria-label="Назад">‹</button><div class="wd-title">Вордл <span>слово дня</span></div>
         <button class="wd-help" id="wdHelp" aria-label="Как играть">?</button></div>
       <div class="wd-sub" id="wdSub">${G.done ? "" : "Угадай слово на иврите из 5 букв за 6 попыток"}</div>
       <div class="wd-grid" id="wdGrid" dir="rtl">${Array.from({ length: TRIES }, (_, r) =>
@@ -67,6 +67,7 @@
       <div id="wdBottom"></div>`;
     G.rows.forEach((row, r) => paintRow(r, row.g, row.s, false));
     document.getElementById("wdHelp").onclick = help;
+    document.getElementById("wdBack").onclick = () => window.goBack ? goBack() : showHome();   // из мини-игр — обратно в список игр (minigames.js)
     if (G.done) showResult(false); else keyboard();
     hintLine();
   }

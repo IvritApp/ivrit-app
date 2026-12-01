@@ -91,9 +91,9 @@
   // wordwheel.js сообщает, что игра открыта/закрыта (для кнопки «Назад»)
   window.mgSetView = (v) => { mgView = v; };
 
-  // Кнопка «Назад» Telegram: app.js уже вернул на главную — если были в игре внутри раздела, возвращаемся в список игр.
-  // (обработчик app.js срабатывает раньше: он зарегистрирован первым)
-  if (tg && tg.BackButton) tg.BackButton.onClick(() => {
+  // «Назад» (кнопка Telegram или «‹ Назад» в приложении): app.js goBack() уже вернул на главную и прислал "hirbis:back" —
+  // если были в игре внутри раздела, возвращаемся в список игр. (Если «Назад» только закрыло окно — события нет.)
+  window.addEventListener("hirbis:back", () => {
     if (mgView === "wheel" || wdFromMenu) { wdFromMenu = false; openMinigames(); }
     else mgView = null;
   });

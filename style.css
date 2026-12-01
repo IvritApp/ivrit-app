@@ -754,6 +754,18 @@ body.no-tr .tr, body.no-tr .tr-text { display: none !important; }
 @keyframes sheetUp { from { transform: translateY(60%); } }
 .set-head { display: flex; justify-content: space-between; align-items: center; font-size: 20px; margin-bottom: 6px; }
 .set-x { border: none; background: var(--soft); color: var(--text); width: 34px; height: 34px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+/* 01.12: «‹ Назад» внутри приложения — один вид на всех экранах (настройки, дорожка, Вордл, алфавит) */
+.hb-back { border: none; background: var(--soft); color: var(--text); font: inherit; font-size: 15px; font-weight: 700; height: 44px; padding: 0 16px 0 12px;
+  border-radius: 22px; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.hb-back:active { transform: scale(.95); }
+.set-nav { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; }
+.set-nav > .hb-back { justify-self: start; }
+/* дорожка сама прокручивается к текущему уроку — «Назад» и ⚙️ закреплены сверху, чтобы выход всегда был виден */
+.p-nav { position: sticky; top: var(--safe-top, 0px); z-index: 6; display: flex; align-items: center; justify-content: space-between; min-height: 44px;
+  margin: -6px -4px 6px; padding: 6px 4px; background: var(--bg); }
+.p-nav .p-settings { position: static; }
+.wd-top .wd-back { position: absolute; left: 0; }
+.ab-hero .ab-homeback { position: absolute; z-index: 2; left: 10px; top: 10px; background: rgba(255,255,255,.25); color: #fff; }
 .set-title { font-size: 13px; font-weight: 700; color: var(--hint); margin: 16px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
 .set-seg { display: flex; gap: 6px; }
 .set-seg button { flex: 1; padding: 10px 6px; border-radius: 12px; border: 2px solid #dfe6ee; background: var(--bg); color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; }

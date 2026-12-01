@@ -72,7 +72,7 @@
       </button>`).join("");
     root.innerHTML = `
       <div class="ab-wrap ab-in">
-        <div class="ab-hero">${gear}
+        <div class="ab-hero">${gear}<button class="hb-back ab-homeback" id="abBackHome">‹ Назад</button>
           <div class="ab-hero-letters" dir="rtl"><span>א</span><span>ב</span><span>ג</span></div>
           <h2 class="ab-title">Алфавит</h2>
           <p class="ab-sub">Нажми на букву — узнаешь, как она называется и читается</p>
@@ -84,6 +84,7 @@
       </div>`;
     root.querySelectorAll(".ab-tile").forEach(b => b.onclick = () => { pop(); showLetter(+b.dataset.i); });
     root.querySelector("#abHome").onclick = () => showHome();
+    root.querySelector("#abBackHome").onclick = () => showHome();
     root.querySelector("#abGear").onclick = () => { if (typeof openSettings === "function") openSettings(); };
     window.scrollTo(0, 0);
   }

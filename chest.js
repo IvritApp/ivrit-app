@@ -220,10 +220,11 @@
     function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 
     var ov = el("div", "cx-ov" + (RM ? " cx-rm" : ""));
-    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", KIND[kind]); ov.tabIndex = -1;
+    var title = o.title ? esc(o.title) : KIND[kind];   /* своё название (ивент: «Сундук «Ханука»») — вид как у kind */
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", o.title || KIND[kind]); ov.tabIndex = -1;
     ov.innerHTML =
       '<div class="cx-bg"></div><div class="cx-flash"></div>' +
-      '<div class="cx-top"><div class="cx-kind">' + KIND[kind] + '</div><div class="cx-rname"></div><div class="cx-pips">' +
+      '<div class="cx-top"><div class="cx-kind">' + title + '</div><div class="cx-rname"></div><div class="cx-pips">' +
         ORDER.map(function (r) { return '<i class="cx-pip" style="--pc:' + RARITY[r].color + '"></i>'; }).join("") + "</div></div>" +
       '<div class="cx-up">⬆ Уровень повышен!</div>' +
       '<div class="cx-stage"><div class="cx-rays"></div><div class="cx-beam"></div>' +

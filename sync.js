@@ -8,7 +8,7 @@
 // =====================================================
 (function () {
   const API = "https://89-23-99-107.sslip.io/hapi";
-  const NOSYNC = ["testmode", "combo", "nolisten_until", "nospeak_until", "sync_ver", "sync_hash", "sync_ok", "sync_me", "sync_want", "adminmode", "allru", "autoplay", "plus", "eco", "eco_mock", "rig_on"];
+  const NOSYNC = ["testmode", "combo", "nolisten_until", "nospeak_until", "sync_ver", "sync_hash", "sync_ok", "sync_me", "sync_want", "adminmode", "allru", "autoplay", "plus", "eco", "eco_mock", "rig_on", "lessonSave", "adm_list", "hk_test"];
   const P = "hirbis_";
   const tgApp = window.Telegram && window.Telegram.WebApp;
   const initData = tgApp && tgApp.initData;
@@ -27,6 +27,7 @@
   function hash(o) { const s = JSON.stringify(o); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h + ":" + s.length; }
   function applyState(state, ver) {
     syncKeys().forEach(k => localStorage.removeItem(k));
+    localStorage.removeItem(P + "lessonSave");             // прогресс пришёл с сервера (другой телефон, сброс, восстановление) — старая закладка урока не нужна
     Object.entries(state || {}).forEach(([k, v]) => { if (!NOSYNC.includes(k)) localStorage.setItem(P + k, v); });
     lsSet("sync_ver", ver); lsSet("sync_hash", hash(snapshot()));
   }
@@ -49,7 +50,7 @@
     }
     const res = await r.json();
     if (res && res.error === "need_pin") {                  // сессия кончилась — просим пароль заново
-      lsSet("adminmode", null);
+      lsSet("adminmode", null); lsSet("adm_list", null);     // кэш списка игроков — только пока админ вошёл
       const sh = document.getElementById("syAdminSheet"); if (sh) sh.classList.remove("show");
       if (typeof showToast === "function") showToast("🔒 Введи пароль админа заново (⚙️)");
       throw new Error("need_pin");
@@ -109,7 +110,7 @@
       <div class="set-head"><b>📬 Новости для тебя</b></div>
       ${items.map(n => `<div class="sy-ntc ${esc(n.mood)}"><div>${esc(n.text)}</div>${n.note ? `<div class="sy-ntc-note">💬 ${esc(n.note)}</div>` : ""}
         <span>${new Date(n.at * 1000).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</span></div>`).join("")}
-      <button class="btn blue sy-wide" id="syNtcOk">Понятно</button>`);
+      <button class="btn blue sy-wide" id="syNtcOk" data-close>Понятно</button>`);
     box.dataset.items = JSON.stringify(items);
     if (window.HAnim) HAnim.mascot(box.querySelector("#syNtcBird"), sad ? "sad" : happy ? "cheer" : "talk", { size: 80 });
     if (typeof vibrate === "function") vibrate(sad ? "warning" : "success");
@@ -258,7 +259,7 @@
     };
     const pinIn = box.querySelector("#syPin"); if (pinIn) pinIn.onkeydown = (e) => { if (e.key === "Enter") on.click(); };
     const off = box.querySelector("#syAdmOff");
-    if (off) off.onclick = async () => { await call("/admin/logout", { session: admSess() }); lsSet("adminmode", null); showToast("Режим админа выключен"); openSettings(); };
+    if (off) off.onclick = async () => { await call("/admin/logout", { session: admSess() }); lsSet("adminmode", null); lsSet("adm_list", null); showToast("Режим админа выключен"); openSettings(); };
     // 🛟 Настройка восстановления (только админ, после входа по паролю)
     const rs = box.querySelector("#syRecSetup");
     if (rs) rs.onclick = async (ev) => {
@@ -294,7 +295,7 @@
         catch (e) { showToast("Нет связи с сервером"); return; }
         if (r.error) { showToast(r.error); vibrate("error"); return; }
         // аккаунт перенесён: забираем прогресс с сервера заново
-        lsSet("sync_ver", 0); lsSet("sync_hash", ""); lsSet("sync_ok", true); lsSet("adminmode", null);
+        lsSet("sync_ver", 0); lsSet("sync_hash", ""); lsSet("sync_ok", true); lsSet("adminmode", null); lsSet("adm_list", null);
         showToast("С возвращением, @" + r.handle + "! Загружаю прогресс…"); vibrate("success");
         syncKeys().forEach(k => localStorage.removeItem(k));
         setTimeout(() => location.reload(), 1200);
@@ -316,8 +317,18 @@
         showToast("Пароль изменён 🔐"); openSettings();
       };
     };
-    const a = box.querySelector("#syAdmin"); if (a) a.onclick = () => openAdmin();
+    const a = box.querySelector("#syAdmin");
+    if (a) {
+      a.onclick = () => openAdmin();
+      // 01.12: настройки открыты в режиме админа — список игроков начинаем грузить заранее (к нажатию «Админ-панель» уже готов)
+      if (admSess() && !(admPrefetch && Date.now() - admPrefetch.t < 30000)) {   // (настройки перерисовываются от каждого переключателя — не спамить)
+        const p = api("/admin/list", { q: "" });
+        p.catch(e => { if (e && e.message === "need_pin") { admPrefetch = null; if (typeof openSettings === "function") openSettings(); } });   // пароль устарел — настройки покажут вход
+        admPrefetch = { t: Date.now(), p };
+      }
+    }
   }
+  let admPrefetch = null;
 
   // --- 👑 АДМИН-ПАНЕЛЬ: любой аккаунт, все функции ---
   const dt = t => t ? new Date(t * 1000).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -328,18 +339,35 @@
       <div id="syCard"></div>`, true);
     box.querySelector("#syAx").onclick = () => box.classList.remove("show");
     const card = box.querySelector("#syCard"), inp = box.querySelector("#syFind");
+    const draw = (res, q, stale) => {
+      card.innerHTML = `<div class="set-note">Всего игроков: <b>${res.total}</b>${q ? ` · найдено: ${res.players.length}` : " · все, сверху — кто заходил недавно"}${stale ? " · <i>обновляю…</i>" : ""}</div>` +
+        res.players.map((x, i) => `<button class="sy-row" data-h="${esc(x.handle)}"><b>${q ? "" : (i + 1) + ". "}${esc(x.game_name || x.name || "без имени")}</b> @${esc(x.handle)}${x.admin ? " 👑" : ""}${x.banned ? " ⛔" : ""}
+          <span>${x.tg_username ? "tg @" + esc(x.tg_username) + " · " : ""}был(а) ${dt(x.last_seen)} · 🔥 ${x.streak} · 📚 ${x.done} · ⭐ ${x.points}</span></button>`).join("");
+      card.querySelectorAll(".sy-row").forEach(b => b.onclick = () => openPlayer(b.dataset.h));
+    };
+    let listSeq = 0;
     const list = async () => {
-      card.innerHTML = `<p class="sy-p">Ищу…</p>`;
+      const q = inp.value.trim().replace(/^@/, ""), my = ++listSeq;
+      // 01.12 (владелец: «админка долго грузится»): весь список сразу из прошлого раза (и из запроса, начатого при открытии ⚙️), потом свежий
+      const cached = !q && lsGet("adm_list", null);
+      if (cached && cached.players) draw(cached, "", true); else card.innerHTML = `<p class="sy-p">Ищу…</p>`;
       try {
-        const res = await api("/admin/list", { q: inp.value.trim().replace(/^@/, "") });
+        const pre = !q && admPrefetch && Date.now() - admPrefetch.t < 30000 ? admPrefetch.p : null;   // уже грузится с открытия настроек
+        admPrefetch = null;
+        const res = await (pre || api("/admin/list", { q }));
+        if (my !== listSeq) return;                                  // пока ждали, нажали другой поиск / вкладку
         if (res.error) { card.innerHTML = `<p class="sy-p">${esc(res.error)}</p>`; return; }
-        card.innerHTML = `<div class="set-note">Всего игроков: <b>${res.total}</b>${inp.value ? ` · найдено: ${res.players.length}` : " · все, сверху — кто заходил недавно"}</div>` +
-          res.players.map((x, i) => `<button class="sy-row" data-h="${esc(x.handle)}"><b>${inp.value ? "" : (i + 1) + ". "}${esc(x.game_name || x.name || "без имени")}</b> @${esc(x.handle)}${x.admin ? " 👑" : ""}${x.banned ? " ⛔" : ""}
-            <span>${x.tg_username ? "tg @" + esc(x.tg_username) + " · " : ""}был(а) ${dt(x.last_seen)} · 🔥 ${x.streak} · 📚 ${x.done} · ⭐ ${x.points}</span></button>`).join("");
-        card.querySelectorAll(".sy-row").forEach(b => b.onclick = () => openPlayer(b.dataset.h));
-      } catch (e) { card.innerHTML = `<p class="sy-p">Нет связи с сервером</p>`; }
+        if (!q) lsSet("adm_list", { total: res.total, players: res.players.slice(0, 200) });
+        draw(res, q, false);
+      } catch (e) {
+        if (my !== listSeq) return;
+        if (e && e.message === "need_pin") { box.classList.remove("show"); return; }        // пароль устарел — api() уже сказал «введи заново»
+        if (cached && cached.players) { draw(cached, "", false); card.querySelector(".set-note").insertAdjacentHTML("beforeend", " · <i>нет связи — список с прошлого раза</i>"); }
+        else card.innerHTML = `<p class="sy-p">Нет связи с сервером</p>`;
+      }
     };
     const openPlayer = async (h) => {
+      listSeq++;                                                     // список, который ещё грузится, не затрёт карточку игрока
       card.innerHTML = `<p class="sy-p">Открываю @${esc(h)}…</p>`;
       try { renderCard(box, await api("/admin/get", { handle: h }), list); } catch (e) { card.innerHTML = `<p class="sy-p">Нет связи с сервером</p>`; }
     };
@@ -438,6 +466,7 @@
     };
     box.querySelector("#syTabs").onclick = (e) => {
       const b = e.target.closest("button"); if (!b) return;
+      listSeq++;                                                     // другая вкладка — запоздавший список её не затрёт
       box.querySelectorAll("#syTabs button").forEach(x => x.classList.toggle("on", x === b));
       b.dataset.t === "log" ? log() : b.dataset.t === "promo" ? promos() : b.dataset.t === "fb" ? feedbackList() : b.dataset.t === "err" ? errorsTab() : list();
     };

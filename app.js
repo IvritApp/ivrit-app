@@ -394,6 +394,7 @@ if (!profile) showOnboarding(); else {
   startHomeBird();
   // тем, кто уже играл до появления обучения, — показать один раз
   if (!store.get("tutorSeen", false)) setTimeout(() => { if (window.showTutorial && !document.getElementById("home").hidden) showTutorial(); }, 1200);
+  else setTimeout(offerResume, 700);                                // недоигранный урок (перезагрузка/закрыли Telegram) — предложить продолжить
 }
 
 // «Основное обучение» → открыть урок
@@ -452,9 +453,41 @@ function showToast(text) {
   showToast.timer = setTimeout(() => toast.classList.remove("show"), 1800);
 }
 
-// Кнопка «Назад» Telegram (вверху окна) возвращает на главный экран
-// Урок и квест → к дорожке уровня; дорожка → на главный
-if (tg && tg.BackButton) tg.BackButton.onClick(() => {
+// ---------- «НАЗАД» (01.12, отзыв владельца: в полном экране из настроек не выйти — сверху была «Закрыть» и закрывала приложение) ----------
+// Сначала закрывается верхнее окно поверх экрана, потом — экран. Кнопка Telegram показывает «Назад», пока есть куда возвращаться,
+// а на экранах без своей кнопки есть видимая «‹ Назад» (.hb-back) — она зовёт ту же goBack().
+// Окна в порядке «что лежит выше — первым». Согласие, бан, сундук, обучение — не закрываем (у них нет ✕ по смыслу).
+// (видимость окна = класс .show; при закрытии он снимается сразу, а само окно удаляется через 0,25 с; .p-pop — окошко частей урока, ищем по наличию)
+const BACK_SHEETS = ["#frChat.show", "#syAdminSheet.show", "#syFeedback.show", "#syNotice.show", "#frProfile.show", "#plusSheet.show",
+  "#streakSheet.show", "#settings.show", "#mgNeed.show", "#ptSheet.show", "#tmTopSheet.show", "#wdHow.show", "#resumeSheet.show", ".p-pop"];
+function sheetShown(el) { const cs = getComputedStyle(el); return cs.display !== "none" && cs.visibility !== "hidden"; }
+function topSheet() { for (const sel of BACK_SHEETS) { const el = document.querySelector(sel); if (el && sheetShown(el)) return el; } return null; }
+function closeTopSheet() {
+  const el = topSheet(); if (!el) return false;
+  const x = el.querySelector("#chBack, #frBack, .set-x, .set-back, .pl-x, [data-close]");   // родная кнопка окна — с её уборкой
+  if (x) x.click();
+  else if (el.classList.contains("show") && el.id !== "settings" && el.id !== "streakSheet") { el.classList.remove("show"); setTimeout(() => { if (!el.classList.contains("show")) el.remove(); }, 250); }
+  else if (el.classList.contains("show")) el.classList.remove("show");
+  else el.remove();
+  return true;
+}
+// Telegram: «Назад», когда не на главной или открыто окно; на главной без окон — «Закрыть»
+function syncBack() {
+  syncBack.raf = 0;
+  if (!tg || !tg.BackButton || (tg.isVersionAtLeast && !tg.isVersionAtLeast("6.1"))) return;   // вне Telegram кнопки нет (без сотен предупреждений в консоли)
+  // на знакомстве (первый запуск) «Назад» нет — иначе новичок попал бы на главную без профиля
+  const need = (homeView.hidden && onboardView.hidden) || !!topSheet() || !!document.querySelector("#heroPick, #tipSheet, .wm-sheet");
+  const now = typeof tg.BackButton.isVisible === "boolean" ? tg.BackButton.isVisible : syncBack.last;   // что сейчас на самом деле (её трогают и другие файлы)
+  if (need !== now) { need ? tg.BackButton.show() : tg.BackButton.hide(); }
+  syncBack.last = need;
+}
+new MutationObserver(() => { if (!syncBack.raf) syncBack.raf = requestAnimationFrame(syncBack); })
+  .observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
+
+// Урок и квест → к дорожке уровня; остальное → на главный. Другие разделы (minigames.js) слушают событие "hirbis:back".
+function goBack() {
+  syncBack.last = undefined;   // после перехода кнопка Telegram пересчитается
+  if (closeTopSheet()) return;                                       // окно поверх экрана — закрыть только его
   // в алфавите «Назад» сначала обрабатывает сам раздел (например, из урока — к списку уроков)
   if (!document.getElementById("alphabet").hidden && typeof window.alphabetBack === "function" && window.alphabetBack()) return;
   // открытые окна «Точно выйти?» / «Сердечки кончились» закрываем — иначе висят поверх дорожки (и выход посчитался бы дважды)
@@ -465,6 +498,10 @@ if (tg && tg.BackButton) tg.BackButton.onClick(() => {
   if (csW) { if (csW._stop) csW._stop(); csW.remove(); return; }
   const hpW = document.getElementById("heroPick");                  // «Выбери героя»: закрыть без выбора
   if (hpW) { hpW.remove(); if (!homeView.hidden) startHomeBird(); return; }   // (в знакомстве останется тот же шаг — «Дальше» откроет выбор снова)
+  if (!onboardView.hidden) return;                                   // знакомство не прерываем «Назад»
+  // 01.12 (тестер): кнопка Telegram посреди урока — сначала «Точно выйти?», как ✕; второе «Назад» — выход
+  const exClose = document.getElementById("exClose");
+  if (!lessonView.hidden && lesson && step < queue.length && !document.getElementById("exAsk") && exClose && !lesson.review && !lesson.practice) { exClose.click(); return; }
   ["exAsk", "hOut"].forEach(id => { const w = document.getElementById(id); if (w) w.remove(); });
   document.querySelectorAll(".wm-sheet").forEach(w => { w.remove(); if (w._done) w._done(); });   // окно «Какие слова запомнил?»
   // статистика: «Назад» посреди урока/квеста — значит бросил (telemetry.js)
@@ -472,8 +509,14 @@ if (tg && tg.BackButton) tg.BackButton.onClick(() => {
     if (!lessonView.hidden && lesson && step < queue.length) track("lesson_exit", lessonTag(lesson));
     else if (!document.getElementById("quest").hidden && typeof quest !== "undefined" && quest && !quest._ended) track("quest_exit", quest.id);
   }
-  if (!lessonView.hidden || !document.getElementById("quest").hidden) showPath(); else showHome();
-});
+  if (!lessonView.hidden || !document.getElementById("quest").hidden) showPath();
+  else if (!document.getElementById("numbers").hidden && window.Numbers) Numbers.leave();   // «Цифры» — шаг 0 дорожки: назад на дорожку
+  else if (!document.getElementById("hanukkah").hidden && window.HK) HK.back();            // ивент «Ханука»: из задания — к ханукие
+  else showHome();
+  window.dispatchEvent(new Event("hirbis:back"));                   // minigames.js: из игры — обратно в список игр
+}
+window.goBack = goBack;
+if (tg && tg.BackButton) tg.BackButton.onClick(goBack);
 
 // =====================================================
 // УРОК
@@ -523,6 +566,54 @@ function startLesson(id) {
     .catch(() => { screen.textContent = "Не удалось загрузить урок 😕"; });
 }
 
+// ---------- ЗАКЛАДКА В УРОКЕ (01.12, отзыв: «обновил страницу — урок слетает») ----------
+// На каждом задании место в уроке пишется в store "lessonSave" (только на этом телефоне — ключ в NOSYNC sync.js).
+// Вышел из урока сам (экран урока скрыт кодом) или урок закончен — закладка стирается. Перезагрузка/закрытие Telegram
+// экран не скрывает — закладка остаётся, и на главной появляется «Продолжить урок?» (живёт 12 часов).
+const RESUME_MS = 12 * 3600 * 1000;
+function lessonSaveNow(at) {
+  if (at == null) at = step;
+  if (!lesson || lessonView.hidden) return;
+  if (at >= queue.length) { lessonSaveClear(); return; }            // ответ на последнее задание — продолжать нечего
+  if (!lesson._friend && typeof lessonFriendHTML === "function") lessonFriendHTML();   // ведущий выбран до закладки — после перезагрузки тот же
+  store.set("lessonSave", { t: Date.now(), v: 1, lesson, queue, step: at, mistakes, lessonPoints, combo });
+}
+function lessonSaveClear() { try { localStorage.removeItem("hirbis_lessonSave"); } catch (e) {} }
+new MutationObserver(() => { if (lessonView.hidden) lessonSaveClear(); }).observe(lessonView, { attributes: true, attributeFilter: ["hidden"] });
+function resumeLesson(s) {
+  const L = s.lesson;   // сердечки кончились — как при обычном старте урока (тренировка, повторение и уровни 1–3 — можно)
+  if (window.Hearts && !(L.practice || L.review) && !(Hearts.freeId && Hearts.freeId(L.id)) && Hearts.n() <= 0) { Hearts.outModal(); return; }
+  stopHomeBird();
+  document.querySelectorAll("body > section").forEach(sec => sec.hidden = sec.id !== "lesson");
+  lesson = s.lesson; queue = s.queue; step = s.step; mistakes = s.mistakes || 0; lessonPoints = s.lessonPoints || 0;
+  combo = s.combo || 0; store.set("combo", combo);
+  bar.classList.remove("hot", "max", "run"); updateCombo(false);
+  setIconHero(lesson.id);
+  ttsPreload(lesson.words.map(w => w.he).concat((lesson.phrases || []).map(p => p.he)));
+  if (window.Hearts) Hearts.render();
+  if (window.track) track("lesson_start", lessonTag(lesson));       // (для админки продолжение = начало урока: отдельного события сервер не знает)
+  showStep();
+}
+function offerResume() {
+  const s = store.get("lessonSave", null);
+  if (!s || s.v !== 1 || !s.lesson || !Array.isArray(s.queue) || Date.now() - s.t > RESUME_MS || !(s.step < s.queue.length)) { lessonSaveClear(); return; }
+  if (homeView.hidden || document.querySelector(".tu, #heroPick, #resumeSheet")) return;   // не поверх обучения и знакомства
+  const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const part = s.lesson.partsTotal ? ` · часть ${(s.lesson.part || 0) + 1} из ${s.lesson.partsTotal}` : "";
+  const w = document.createElement("div");
+  w.className = "tip-wrap"; w.id = "resumeSheet";
+  w.innerHTML = `<div class="tip-card"><div class="tip-badge">📌 ${g("Ты не закончил{m:}{f:а} урок")}</div>
+    <h3>${esc(s.lesson.title || "Урок")}</h3><p>Задание ${s.step + 1} из ${s.queue.length}${part}. Продолжим с того же места?</p>
+    <button class="btn blue tip-go" type="button" id="resGo">Продолжить</button>
+    <button class="btn ghost" type="button" id="resNo" data-close style="margin-top:8px;width:100%">Не сейчас</button></div>`;
+  document.body.appendChild(w);
+  requestAnimationFrame(() => w.classList.add("show"));
+  let used = false;                                                 // двойное нажатие не запустит урок дважды
+  const close = () => { used = true; w.style.pointerEvents = "none"; w.classList.remove("show"); setTimeout(() => w.remove(), 250); };
+  w.querySelector("#resGo").onclick = () => { if (used) return; close(); resumeLesson(s); };
+  w.querySelector("#resNo").onclick = () => { if (used) return; close(); lessonSaveClear(); };
+}
+
 // метка урока для статистики: «a1-1-3.p2» (урок и часть), «practice», «repeat», «exam-a1»
 function lessonTag(l) { return l ? String(l.id) + (l.part != null ? ".p" + (l.part + 1) : "") : ""; }
 
@@ -535,6 +626,7 @@ function showStep() {
   if (step >= queue.length) { showFinish(); return; }
 
   const ex = queue[step];
+  lessonSaveNow();                                                   // закладка: перезагрузка не сбросит урок
   document.querySelectorAll(".ex-bottom").forEach(e => e.remove());
   screen.classList.toggle("ex", ex.type !== "card" && ex.type !== "phrase_card");   // раскладка задания: кнопки внизу, «ПРОВЕРИТЬ»
   if (ex.type === "card" && window.showWordCard) showWordCard(ex);   // новое слово: карточка (cards.js)
@@ -601,8 +693,25 @@ function hostIdle() {
 // 18.11: «для тупых» — задание коротко и крупно сверху; в облачке друга — только само слово / фраза (без болтовни)
 const TASK = { tr: "Выбери перевод", he: "Как это на иврите?", listen: "Что ты слышишь?", build: "Переведи фразу",
   match: "Найди пары", blitz: "Блиц: 30 секунд!" };
+// 01.12 (отзыв: «пусть иногда меняются человечки, одна и та же девушка надоедает»): ведущий выбирается на часть урока
+// (lesson._friend — не меняется внутри части и сохраняется в закладке): ~45 % свой друг (Давид / Циля), ~20 % второй из них,
+// ~15 % их двоюродные (Талия, Игорь), ~20 % люди квестов. Нет картинок (chars.js) — прежний друг.
+const HOST_NPC = ["seller", "waitress", "grocer", "vendor", "driver", "neighbor", "doctor", "clerk"];
+function lessonFriendHTML() {
+  const gnd = profile ? profile.gender : "m", H = window.HirbisChars;
+  const old = () => window.friendFigureSVG ? window.friendFigureSVG(gnd) : "";
+  if (!H || !window.charImgHTML || !lesson) return old();
+  if (!lesson._friend || !H.has(lesson._friend)) {
+    const main = gnd === "f" ? "tzila" : "david", other = gnd === "f" ? "david" : "tzila";
+    const pick = (list) => { list = list.filter(id => H.has(id)); return list.length ? list[Math.floor(Math.random() * list.length)] : null; };
+    const r = Math.random();
+    // двоюродные — по сюжету: у парней семья Давида (Талия), у девушек семья Цили (Игорь)
+    lesson._friend = (r < .45 ? null : r < .65 ? pick([other]) : r < .8 ? pick([gnd === "f" ? "igor" : "talia"]) : pick(HOST_NPC)) || main;
+  }
+  return H.has(lesson._friend) ? charImgHTML(lesson._friend) : old();
+}
 function hostHTML(title, inner) {
-  const fig = window.friendFigureSVG ? window.friendFigureSVG(profile ? profile.gender : "m") : "";
+  const fig = lessonFriendHTML();
   setTimeout(() => hostAct("talk", 1300), 60);   // говорит — жестикулирует и открывает рот
   hostIdle();
   const isImg = fig.indexOf('class="ci') >= 0;                // друг-картинка (chars.js) — свой размер, без шаурмы в руке
@@ -787,6 +896,9 @@ function showBuildPhrase(ex) {
     };
     pool.appendChild(b);
   });
+  // 01.12: линейки строки ответа — по настоящей высоте плитки (с транскрипцией она выше), иначе линия режет слова (lessonui.css --rowh)
+  const tileH = Math.max(0, ...[...pool.querySelectorAll(".tile")].map(b => b.offsetHeight));
+  if (tileH > 20) line.style.setProperty("--rowh", (tileH + 8) + "px");
   function doCheck() {
     const got = [...line.querySelectorAll(".tile")].map(b => b.dataset.he);
     const ok = got.join(" ") === target.join(" ");
@@ -971,6 +1083,7 @@ function checkAnswer(btn, isRight, ex, word, wrongDetail) {
     showFeedback(false, wrongDetail ? "Не страшно!" : "Правильный ответ:", wrongDetail || `${word.ru} — ${word.he} (${word.tr})`);
     if (WRONG_AUTO && !window.HAnim) setTimeout(goNext, 2500);
   }
+  lessonSaveNow(step + 1);   // закладка — уже ПОСЛЕ ответа (очки, ошибки, повтор в конце): перезагрузка не даст очки второй раз
 }
 
 // Панель снизу: зелёная или красная
@@ -1078,6 +1191,7 @@ function flashRed() {
 
 // --- 4. Конец урока ---
 function showFinish() {
+  lessonSaveClear();                                                 // урок пройден — закладка не нужна (иначе очки дались бы дважды)
   bar.style.width = "100%";
   screen.classList.remove("ex");
   const isPart = lesson.partsTotal > 0 && window.finishLessonPart;   // урок из частей (parts.js)
@@ -1325,7 +1439,7 @@ function openSettings() {
   const slider = (key, label, soon) => `<label class="set-row"><span>${label}${soon ? ` <i>скоро</i>` : ""}</span>
       <input type="range" min="0" max="100" step="10" data-k="${key}" value="${settings[key]}"><b>${settings[key]}</b></label>`;
   box.innerHTML = `<div class="set-sheet">
-      <div class="set-head"><b>⚙️ Настройки</b><button class="set-x" id="setClose">✕</button></div>
+      <div class="set-head set-nav"><button class="hb-back set-back" id="setClose">‹ Назад</button><b>⚙️ Настройки</b><span></span></div>
       ${window.Plus ? Plus.settingsHTML() : ""}
       ${DARK_ON ? `<div class="set-title">Тема</div>${seg("theme", [["auto", "Как в Telegram"], ["light", "Светлая"], ["dark", "Тёмная"]])}` : ""}
       <div class="set-title">Звук</div>

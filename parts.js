@@ -28,14 +28,16 @@
     return Math.min(6, 3 + (n >= 6 ? 1 : 0) + (hard >= 2 ? 1 : 0) + (hard >= 4 || ph >= 3 ? 1 : 0));
   };
 
-  // Порядок заданий частей 2…6 (чем дальше, тем больше «на слух» и «собери фразу»)
+  // Порядок заданий частей 4…6 (чем дальше, тем больше «на слух» и «собери фразу»).
+  // 01.12 (отзыв тестера «долго мусолит одно и то же»): 7 заданий вместо 9–10 — на те же 7 слов этого хватает,
+  // а «живое» повторение идёт фразами из прошлых уроков (knownPhrases).
   const PLAN = [
     null,
-    ["choose_hebrew", "listen", "choose_translation", "match_pairs", "choose_hebrew", "build_phrase", "listen", "choose_hebrew", "choose_translation"],
-    ["listen", "build_phrase", "choose_hebrew", "listen", "match_pairs", "choose_translation", "build_phrase", "listen", "blitz", "choose_hebrew"],
-    ["build_phrase", "listen", "choose_hebrew", "build_phrase", "listen", "match_pairs", "choose_hebrew", "blitz", "build_phrase", "listen"],
-    ["listen", "choose_hebrew", "build_phrase", "listen", "build_phrase", "choose_hebrew", "match_pairs", "listen", "build_phrase", "blitz"],
-    ["build_phrase", "listen", "listen", "choose_hebrew", "build_phrase", "match_pairs", "choose_hebrew", "build_phrase", "blitz", "listen"]
+    ["choose_hebrew", "listen", "match_pairs", "build_phrase", "choose_translation", "listen", "choose_hebrew"],
+    ["listen", "build_phrase", "choose_hebrew", "match_pairs", "listen", "build_phrase", "blitz"],
+    ["build_phrase", "listen", "choose_hebrew", "build_phrase", "match_pairs", "listen", "blitz"],
+    ["listen", "build_phrase", "choose_hebrew", "listen", "build_phrase", "match_pairs", "blitz"],
+    ["build_phrase", "listen", "choose_hebrew", "build_phrase", "listen", "match_pairs", "blitz"]
   ];
   const shuf = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -107,6 +109,9 @@
   window.startLessonPart = function (id, k) {
     if (starting && Date.now() - starting < 4000) return;
     starting = Date.now();
+    // 01.12: урок собирается до 1,5 с (фразы прошлых уроков) — если игрок за это время ушёл на другой экран, урок не открываем
+    const onScreen = () => { const s = [...document.querySelectorAll("body > section")].find(x => !x.hidden); return s ? s.id : ""; };
+    const from = onScreen();
     getLesson(id).then(raw => {
       const data = JSON.parse(JSON.stringify(raw));
       const total = partsCount(data);
@@ -149,18 +154,30 @@
           data.exercises.splice(i, 0, { type: "phrase_card", phrase: e.phrase }); i++;
         }
         starting = 0;
+        if (onScreen() !== from) return;                            // ушёл, пока собирали — не затягиваем в урок
         if (k === 0) showTip(id, () => startLesson(data)); else startLesson(data);
       };
-      // 23.11: с 4-й части — 2 слова из ПРОШЛЫХ пройденных уроков (чтобы старое не забывалось); сеть медленная — ждём не дольше 1,5 с
-      if (k >= 3) {
-        const cut = new Promise(res => setTimeout(() => res([]), 1500));
-        Promise.race([oldLessonWords(id, 2, data.words), cut]).then(list => {
-          list.forEach((v, j) => {
-            data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true });
-            data.exercises.splice(Math.min(data.exercises.length, 2 + j * 4), 0, { type: j % 2 ? "choose_hebrew" : "listen", word: data.words.length - 1 });
-          });
-        }).catch(() => {}).then(run);
-      } else run();
+      // сеть медленная — каждую добавку ждём не дольше 1,5 с
+      const cut = (p) => Promise.race([p, new Promise(res => setTimeout(() => res([]), 1500))]).catch(() => []);
+      const extras = [];
+      // 23.11: с 4-й части — 2 слова из ПРОШЛЫХ пройденных уроков (чтобы старое не забывалось)
+      if (k >= 3) extras.push(cut(oldLessonWords(id, 2, data.words)).then(list => {
+        list.forEach((v, j) => {
+          data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true });
+          data.exercises.splice(Math.min(data.exercises.length, 2 + j * 4), 0, { type: j % 2 ? "choose_hebrew" : "listen", word: data.words.length - 1 });
+        });
+      }));
+      // 01.12 (владелец): слова «Запомнил» отдельно больше не спрашиваем, но они ЖИВУТ В ПРЕДЛОЖЕНИЯХ —
+      // с 3-й части 1–2 «Собери фразу» из пройденных уроков, где есть запомненное слово
+      if (k >= 2) extras.push(cut(knownPhrases(id, k === 2 ? 1 : 2, data.phrases)).then(list => {
+        data.phrases = data.phrases || [];
+        list.forEach((p, j) => {
+          data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true });
+          const at = Math.min(data.exercises.length, Math.round(data.exercises.length * (j + 1) / (list.length + 1)));
+          data.exercises.splice(at, 0, { type: "build_phrase", phrase: data.phrases.length - 1 });
+        });
+      }));
+      Promise.all(extras).then(run);
     }).catch(() => { starting = 0; startLesson(id); });           // нет файла / нет сети — как раньше
   };
   let starting = 0;                                               // часть уже запускается (двойное нажатие не запустит урок дважды)
@@ -175,6 +192,30 @@
         if (!l || out.length >= n) continue;
         const pool = shuf(l.words.slice(0, l.newCount || l.words.length)).filter(w => !isKnown(w) && !/\{[mf]:/.test(w.ru || "") && !seenRu.has(w.ru));
         if (pool.length) { out.push(pool[0]); seenRu.add(pool[0].ru); }
+      }
+      return out;
+    });
+  }
+
+  // 01.12: до n фраз из ДРУГИХ пройденных уроков, в которых есть слово с отметкой «Запомнил» (wordmarks.js, store "wordMarks").
+  // Слово в фразе ищем без огласовок, в том числе с приставкой (וְ, הַ, בְּ, לְ, מִ, שֶׁ, כְּ); сочетание из нескольких слов — целиком.
+  function knownPhrases(cur, n, curPhrases) {
+    const marks = store.get("wordMarks", {});
+    const known = Object.keys(marks).filter(k => marks[k] === "k");
+    if (!known.length) return Promise.resolve([]);
+    const one = new Set(known.filter(k => !k.includes(" "))), many = known.filter(k => k.includes(" "));
+    const clean = (he) => strip(g(he || "")).replace(/[?!.,״"׳']/g, "").replace(/\s+/g, " ").trim();
+    const hasKnown = (he) => { const s = clean(he);
+      return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); };
+    const here = new Set((curPhrases || []).map(p => clean(p.he)));
+    const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)).slice(0, 8);
+    if (!ids.length) return Promise.resolve([]);
+    return Promise.all(ids.map(x => getLesson(x).catch(() => null))).then(ls => {
+      const out = [];
+      for (const l of ls) {
+        if (!l || out.length >= n) continue;
+        const p = shuf(l.phrases || []).find(p => p && p.he && !here.has(clean(p.he)) && hasKnown(p.he));
+        if (p) { out.push(p); here.add(clean(p.he)); }
       }
       return out;
     });

@@ -32,10 +32,13 @@ body.in-lesson { padding-bottom: 110px; }   /* класс ставит showStep 
 .option.sel { border-color: #84d8ff !important; background: #ddf4ff !important; color: #1899d6 !important; transform: translateY(-1px); }
 body.theme-dark .option.sel { background: #12324a !important; color: #8fd6ff !important; }
 /* «Собери фразу»: строки-линейки как в тетради */
-#screen.ex .build-line { min-height: 118px; max-width: 440px; width: 100%; margin: auto auto 18px; border: none; border-radius: 0; padding: 4px 2px;
-  align-content: flex-start; background: repeating-linear-gradient(to bottom, transparent 0 57px, #d7e0ea 57px 59px); }
-#screen.ex .build-line.good { background: repeating-linear-gradient(to bottom, #effbe6 0 57px, #58cc02 57px 59px); border-radius: 12px; }
-#screen.ex .build-line.bad { background: repeating-linear-gradient(to bottom, #fff0f0 0 57px, #ff5a5a 57px 59px); border-radius: 12px; }
+/* 01.12 (отзыв «слова не совпадают с линиями»): шаг линеек = высота плитки + зазор 8px (--rowh ставит app.js showBuildPhrase по настоящей
+   плитке — с транскрипцией она выше); линия лежит в зазоре между рядами: плитка 4…P−4, линия P−2…P */
+#screen.ex .build-line { --rowh: 80px; min-height: calc(var(--rowh) * 2 + 2px); max-width: 440px; width: 100%; margin: auto auto 18px; border: none; border-radius: 0;
+  padding: 4px 2px; row-gap: 8px; align-content: flex-start;
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--rowh) - 2px), #d7e0ea calc(var(--rowh) - 2px) var(--rowh)); }
+#screen.ex .build-line.good { background: repeating-linear-gradient(to bottom, #effbe6 0 calc(var(--rowh) - 2px), #58cc02 calc(var(--rowh) - 2px) var(--rowh)); border-radius: 12px; }
+#screen.ex .build-line.bad { background: repeating-linear-gradient(to bottom, #fff0f0 0 calc(var(--rowh) - 2px), #ff5a5a calc(var(--rowh) - 2px) var(--rowh)); border-radius: 12px; }
 #screen.ex .build-pool { max-width: 440px; width: 100%; margin: 0 auto 8px; gap: 10px; }
 #screen.ex .tile { font-size: 24px; padding: 10px 16px; border-radius: 14px; }
 #screen.ex .match { width: 100%; max-width: 440px; }

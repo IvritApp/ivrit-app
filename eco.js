@@ -17,7 +17,8 @@
     rare: { n: "Редкий", c: "#3cae5c" }, super: { n: "Сверхредкий", c: "#3a8ad6" }, epic: { n: "Эпический", c: "#8b5cf6" },
     mythic: { n: "Мифический", c: "#e5484d" }, legendary: { n: "Легендарный", c: "#f2b630" }
   };
-  const KIND = { chest: { n: "Сундук", ic: "🎁" }, big: { n: "Большой сундук", ic: "🧰" }, daily: { n: "Ежедневный сундук", ic: "📦" }, welcome: { n: "Приветственный сундук", ic: "🎉" } };
+  const KIND = { chest: { n: "Сундук", ic: "🎁" }, big: { n: "Большой сундук", ic: "🧰" }, daily: { n: "Ежедневный сундук", ic: "📦" }, welcome: { n: "Приветственный сундук", ic: "🎉" },
+    hanukkah: { n: "Сундук «Ханука»", ic: "🕎" } };
   const SRC = { lesson: "за урок", level: "за уровень", quest: "за уровень", daily: "ежедневный", shop: "куплен", buy: "куплен", gift: "подарок", admin: "подарок", welcome: "подарок за старт" };
   // Тот же список, что CATALOG в server/players_api.py (id и цены). kind: chest | frame | color | badge | nick_coupon | nick_slot | freeze | hearts
   // Редкий скин = дороже 80 💎 (как на сервере: дешёвые выпадают с «Мифического», дорогие — с «Легендарного»).
@@ -39,6 +40,8 @@
     { id: "badge_rocket", kind: "badge", name: "Ракета", ic: "🚀", price: { gems: 50 } },
     { id: "badge_gem", kind: "badge", name: "Бриллиант", ic: "💎", price: { gems: 60 } },
     { id: "badge_hibri", kind: "badge", name: "Хибри", ic: "🐦", price: { gems: 80 } },
+    // ивентовые (event): не продаются, не выпадают из сундуков; в «Скинах» видны только тем, у кого есть
+    { id: "badge_hanukkah", kind: "badge", name: "Чудо Хануки", ic: "🕎", price: { gems: 0 }, event: "hanukkah" },
     { id: "nick_coupon", kind: "nick_coupon", name: "Купон «редкий ник»", ic: "🏷", price: { gems: 300 } },
     { id: "nick_slot", kind: "nick_slot", name: "Ещё одно место под ник", ic: "➕", price: { gems: 100 } },
     { id: "freeze", kind: "freeze", name: "Заморозка серии", ic: "❄️", price: { bur: 150 } },
@@ -60,7 +63,7 @@
         const kind = v.slot || (v.kind === "chest" ? "chest" : base.kind || id);
         const price = v.cur && v.price != null ? { [v.cur === "gems" ? "gems" : "bur"]: +v.price } : base.price || {};
         const rare = ["frame", "color", "badge"].includes(kind) && (price.gems || 0) > 80;
-        return Object.assign({}, base, { id, kind, price, rare, name: base.name || String(v.name || id), ic: base.ic || v.icon,
+        return Object.assign({}, base, { id, kind, price, rare, name: base.name || String(v.name || id), ic: base.ic || v.icon, event: base.event || (v.event ? String(v.event) : undefined),
           gives: base.gives || (kind === "chest" ? (/big/.test(id) ? "big" : "chest") : undefined) });
       });
     }
@@ -154,7 +157,7 @@
     const steps = Array.isArray(r.steps) && r.steps.length ? r.steps : [r.rarity || "rare"];
     if (r.reward && (r.reward.type === "hearts" || r.reward.type === "freeze")) applyPerk(r.reward.type);
     if (window.ChestFX && typeof ChestFX.play === "function") {
-      try { await ChestFX.play({ kind: KIND[kind] && kind !== "welcome" ? kind : (kind === "welcome" ? "big" : "chest"), steps, reward: r.reward }); }
+      try { await ChestFX.play({ kind: kind === "welcome" || kind === "hanukkah" ? "big" : KIND[kind] ? kind : "chest", title: kind === "hanukkah" ? KIND.hanukkah.n : undefined, steps, reward: r.reward }); }
       catch (e) { await simpleShow(kind, steps, r.reward); }
     } else await simpleShow(kind, steps, r.reward);
     return r;
@@ -343,11 +346,11 @@
     const tile = (it) => {
       const on = eq[it.kind] === it.id, have = owned(it.id);
       const prev = it.kind === "frame" ? myHead(54, it.id) : it.kind === "color" ? `<span class="sk-name sk-c-${it.id}">${esc(name)}</span>` : `<span class="sk-bigb">${it.ic || "⭐"}</span>`;
-      return `<div class="sk-tile${on ? " on" : ""}${it.rare ? " rare" : ""}">${it.rare ? `<i class="sk-rare">редкий</i>` : ""}
+      return `<div class="sk-tile${on ? " on" : ""}${it.rare ? " rare" : ""}">${it.rare ? `<i class="sk-rare">редкий</i>` : it.event ? `<i class="sk-rare">ивент</i>` : ""}
         <div class="sk-prev">${prev}</div><div class="sk-n">${esc(it.name)}</div>
         ${have ? `<button class="sh-buy ${on ? "poor" : "go"}" data-eq="${esc(it.kind)}" data-id="${esc(it.id)}">${on ? "Снять" : "Надеть"}</button>` : buyBtn(it)}</div>`;
     };
-    const group = (kind, title) => { const l = items.filter(x => x.kind === kind); return l.length ? `<div class="sh-h">${title}</div><div class="sk-grid">${l.map(tile).join("")}</div>` : ""; };
+    const group = (kind, title) => { const l = items.filter(x => x.kind === kind && (!x.event || owned(x.id))); return l.length ? `<div class="sh-h">${title}</div><div class="sk-grid">${l.map(tile).join("")}</div>` : ""; };
     const badge = eq.badge && BY_ID[eq.badge] ? BY_ID[eq.badge].ic : "";
     body.innerHTML = `
       <div class="sk-me">${myHead(76, eq.frame)}<div><span class="sk-name${eq.color ? " sk-c-" + esc(eq.color) : ""}">${esc(name)}</span>${badge ? ` <span class="sk-badge">${badge}</span>` : ""}<small>Так тебя видят друзья</small></div></div>
@@ -458,6 +461,11 @@
       if (!s) s = { spent: 0, bonus: 0, gems: 0, coupons: 0, chests: [{ id: 1, kind: "welcome", src: "welcome", at: Date.now() / 1e3 }], next: 2, items: [], equip: {}, daily: "", seenL: lessonsDone(), seenQ: questsDone() };
       // сундуки за новые пройденные уроки и уровни (один раз)
       lessonsDone().forEach(id => { if (!s.seenL.includes(id)) { s.seenL.push(id); s.chests.push({ id: s.next++, kind: "chest", src: "lesson", at: Date.now() / 1e3 }); } });
+      // ивент «Ханука», как на сервере (hk_catch_up): свеча 04–11.12 → +50 🥐; все 8 → сундук «Ханука» и значок. Тестировщик — ключ hk_test
+      const hk = Object.assign({}, ((store.get("hanukkah", {}) || {}).c) || {}, ((store.get("hk_test", {}) || {}).c) || {});
+      s.hkSeen = s.hkSeen || [];
+      Object.keys(hk).forEach(d => { if (/^2026-12-(0[4-9]|1[01])$/.test(d) && !s.hkSeen.includes(d)) { s.hkSeen.push(d); s.bonus += 50; } });
+      if (s.hkSeen.length >= 8 && !s.hkDone) { s.hkDone = 1; s.chests.push({ id: s.next++, kind: "hanukkah", src: "event", at: Date.now() / 1e3 }); if (!s.items.includes("badge_hanukkah")) s.items.push("badge_hanukkah"); }
       questsDone().forEach(id => { if (!s.seenQ.includes(id)) { s.seenQ.push(id); s.chests.push({ id: s.next++, kind: "big", src: "level", at: Date.now() / 1e3 }); } });
       return s;
     }
@@ -473,10 +481,10 @@
     const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
     const ORDER = ["rare", "super", "epic", "mythic", "legendary"], UP = { rare: .5, super: .4, epic: .3, mythic: .4 };
-    const START = { chest: 0, daily: 0, big: 2, welcome: 2 };
+    const START = { chest: 0, daily: 0, big: 2, welcome: 2, hanukkah: 2 };
     function reward(s, rar) {
       const skin = (cheap) => {
-        const l = CAT.filter(x => ["frame", "color", "badge"].includes(x.kind) && ((x.price.gems || 0) <= 80) === cheap && !s.items.includes(x.id));
+        const l = CAT.filter(x => ["frame", "color", "badge"].includes(x.kind) && !x.event && ((x.price.gems || 0) <= 80) === cheap && !s.items.includes(x.id));
         if (!l.length) { const g = cheap ? 40 : 120; s.gems += g; return { type: "gems", amount: g }; }
         const it = pick(l); s.items.push(it.id); return { type: "skin", item: { id: it.id, name: it.name, icon: it.ic || "", slot: it.kind } };
       };
@@ -511,6 +519,7 @@
         }
         case "/buy": {
           const it = BY_ID[b.item]; if (!it) return out({ error: "Такого товара нет" });
+          if (it.event) return out({ error: "Это награда ивента — её не купить 🙂" });
           if (["frame", "color", "badge"].includes(it.kind) && s.items.includes(it.id)) return out({ error: "Это уже твоё 🙂" });
           if (it.price.gems != null) { if (s.gems < it.price.gems) return short("gems", it.price.gems); s.gems -= it.price.gems; }
           else { if (burOf(s) < it.price.bur) return short("bur", it.price.bur); s.spent += it.price.bur; }
@@ -541,7 +550,7 @@
   const origSet = store.set.bind(store);
   store.set = (k, v) => {
     origSet(k, v);
-    if (k === "done" || /^quest_q-/.test(k) || /^points_/.test(k)) { clearTimeout(rt); rt = setTimeout(refresh, live() ? 5000 : 400); }
+    if (k === "done" || k === "hanukkah" || k === "hk_test" || /^quest_q-/.test(k) || /^points_/.test(k)) { clearTimeout(rt); rt = setTimeout(refresh, live() ? 5000 : 400); }
   };
 
   // ---------- ВСЁ ВМЕСТЕ ----------

@@ -557,7 +557,7 @@ CHEST_QUEUE_MAX = 30
 MINIGAME_COST = {"wheel": 30}
 RARITIES = ["rare", "super", "epic", "mythic", "legendary"]
 UPGRADE = {"rare": 0.5, "super": 0.4, "epic": 0.3, "mythic": 0.4}      # шанс подняться на ступень выше → 50/30/14/3.6/2.4 %
-CHEST_START = {"chest": "rare", "daily": "rare", "big": "epic", "welcome": "epic"}
+CHEST_START = {"chest": "rare", "daily": "rare", "big": "epic", "welcome": "epic", "hanukkah": "epic"}
 GEM_PACKS = {"g100": {"stars": 50, "gems": 100}, "g350": {"stars": 150, "gems": 350}, "g1000": {"stars": 400, "gems": 1000}}
 # каталог магазина: slot — куда «надевается» скин; cur — валюта; drop — может выпасть из сундука
 CATALOG = {
@@ -582,8 +582,46 @@ CATALOG = {
     "badge_rocket":  {"name": "Значок «Ракета»", "icon": "🚀", "cur": "gems", "price": 50, "slot": "badge"},
     "badge_gem":     {"name": "Значок «Бриллиант»", "icon": "💎", "cur": "gems", "price": 60, "slot": "badge"},
     "badge_hibri":   {"name": "Значок «Хибри»", "icon": "🐦", "cur": "gems", "price": 80, "slot": "badge"},
+    # ивентовые: не продаются и не выпадают из сундуков — только награда ивента (event = id ивента)
+    "badge_hanukkah": {"name": "Значок «Чудо Хануки»", "icon": "🕎", "cur": "gems", "price": 0, "slot": "badge", "event": "hanukkah"},
 }
-SKINS = [k for k, v in CATALOG.items() if v.get("slot")]
+SKINS = [k for k, v in CATALOG.items() if v.get("slot") and not v.get("event")]
+
+# ---------- ИВЕНТ «ХАНУКА» (04–12.12.2026): 8 свечей = 8 дней ----------
+# Телефон пишет в прогресс ключ "hanukkah" = {"c": {"2026-12-04": 1, …}} — даты (МСК), за которые зажжена свеча
+# (задание дня или «дозажечь» за заморозку). Сервер засчитывает только даты 04–11.12 и не позже сегодняшней:
+# за каждую свечу — HK_BUR 🥐 (один раз, eco_done "hk:<дата>"), за все 8 — сундук «Ханука» + значок (eco_done "hk:final").
+# Защита (по критику, как 🥐 за очки): сразу засчитываются только «сегодня» и «вчера» (МСК); более старая дата —
+# это «дозажечь» за заморозку, её сервер примет ОДИН раз за ивент (eco_done "hk:fix"). Минус: свеча, зажжённая без сети
+# и выгруженная через 2+ дня, пропадёт, если «дозажечь» уже потрачено.
+HK_DAYS = [f"2026-12-{d:02d}" for d in range(4, 12)]
+HK_BUR = 50
+
+
+def hk_catch_up(c, uid, st):
+    try:
+        lit = (json.loads(st.get("hanukkah") or "{}") or {}).get("c") or {}
+    except Exception:
+        return
+    if not isinstance(lit, dict):
+        return
+    today = msk_day()
+    y = today_msk(-1)
+    yesterday = f"{y.year}-{y.month:02d}-{y.day:02d}"
+    for d in HK_DAYS:
+        if d not in lit or d > today or c.execute("SELECT 1 FROM eco_done WHERE tg_id=? AND key=?", (uid, "hk:" + d)).fetchone():
+            continue
+        if d < yesterday:                                         # старый день — только как единственное «дозажечь»
+            if c.execute("SELECT 1 FROM eco_done WHERE tg_id=? AND key='hk:fix'", (uid,)).fetchone():
+                continue
+            c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, "hk:fix"))
+        c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, "hk:" + d))
+        eco_add(c, uid, "bur", HK_BUR, "hanukkah:" + d)
+    n = c.execute("SELECT COUNT(*) FROM eco_done WHERE tg_id=? AND key LIKE 'hk:2026-%'", (uid,)).fetchone()[0]
+    if n >= len(HK_DAYS) and not c.execute("SELECT 1 FROM eco_done WHERE tg_id=? AND key='hk:final'", (uid,)).fetchone():
+        c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, "hk:final"))
+        c.execute("INSERT INTO chests (tg_id, kind, src, at) VALUES (?,?,?,?)", (uid, "hanukkah", "event", time.time()))   # мимо предела очереди — награда одна
+        c.execute("INSERT OR IGNORE INTO inventory VALUES (?,?,?)", (uid, "badge_hanukkah", time.time()))
 SHORT_NICK = 5                       # ники короче 5 знаков — только по купону (у админа без ограничений)
 
 
@@ -712,12 +750,13 @@ def eco_catch_up(c, uid, r):
                 break
             c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, key))
             left -= 1
+    hk_catch_up(c, uid, st)
 
 
 def eco_reset(c, uid):
     """Только когда АДМИН стёр прогресс игрока: сундуки за уроки можно получить заново (дневной предел мешает злоупотреблению).
     Игровое «Начать сначала» (/hapi/reset) это НЕ вызывает — иначе бесконечный фарм сундуков сбросами."""
-    c.execute("DELETE FROM eco_done WHERE tg_id=?", (uid,))
+    c.execute("DELETE FROM eco_done WHERE tg_id=? AND key NOT LIKE 'hk:%'", (uid,))   # ивент «Ханука» второй раз не выдаём
     # eco_days НЕ чистим: иначе «сброс» снова давал бы 🥐 за сегодняшние очки (накрутка сбросами); завтра всё как обычно
 
 
@@ -1131,6 +1170,8 @@ class Handler(BaseHTTPRequestHandler):
                 it = CATALOG.get(key)
                 if not it:
                     return 200, me(error="Такого товара нет", eco=eco_me(c, uid))
+                if it.get("event"):
+                    return 200, me(error="Это награда ивента — её не купить 🙂", eco=eco_me(c, uid))
                 if it.get("slot") and c.execute("SELECT 1 FROM inventory WHERE tg_id=? AND item=?", (uid, key)).fetchone():
                     return 200, me(error="Это уже твоё 🙂", eco=eco_me(c, uid))
                 if key == "nick_slot" and r["nick_limit"] == UNLIMITED:

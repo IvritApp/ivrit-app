@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612012024"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612012308"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -5093,6 +5093,7 @@ setGreeting();
 if (!profile) showOnboarding(); else {
 startHomeBird();
 if (!store.get("tutorSeen", false)) setTimeout(() => { if (window.showTutorial && !document.getElementById("home").hidden) showTutorial(); }, 1200);
+else setTimeout(offerResume, 700);
 }
 document.getElementById("go-learn").onclick = () => showPath();
 document.getElementById("home-settings").onclick = () => openSettings();
@@ -5141,7 +5142,32 @@ toast.classList.add("show");
 clearTimeout(showToast.timer);
 showToast.timer = setTimeout(() => toast.classList.remove("show"), 1800);
 }
-if (tg && tg.BackButton) tg.BackButton.onClick(() => {
+const BACK_SHEETS = ["#frChat.show", "#syAdminSheet.show", "#syFeedback.show", "#syNotice.show", "#frProfile.show", "#plusSheet.show",
+"#streakSheet.show", "#settings.show", "#mgNeed.show", "#ptSheet.show", "#tmTopSheet.show", "#wdHow.show", "#resumeSheet.show", ".p-pop"];
+function sheetShown(el) { const cs = getComputedStyle(el); return cs.display !== "none" && cs.visibility !== "hidden"; }
+function topSheet() { for (const sel of BACK_SHEETS) { const el = document.querySelector(sel); if (el && sheetShown(el)) return el; } return null; }
+function closeTopSheet() {
+const el = topSheet(); if (!el) return false;
+const x = el.querySelector("#chBack, #frBack, .set-x, .set-back, .pl-x, [data-close]");
+if (x) x.click();
+else if (el.classList.contains("show") && el.id !== "settings" && el.id !== "streakSheet") { el.classList.remove("show"); setTimeout(() => { if (!el.classList.contains("show")) el.remove(); }, 250); }
+else if (el.classList.contains("show")) el.classList.remove("show");
+else el.remove();
+return true;
+}
+function syncBack() {
+syncBack.raf = 0;
+if (!tg || !tg.BackButton || (tg.isVersionAtLeast && !tg.isVersionAtLeast("6.1"))) return;
+const need = (homeView.hidden && onboardView.hidden) || !!topSheet() || !!document.querySelector("#heroPick, #tipSheet, .wm-sheet");
+const now = typeof tg.BackButton.isVisible === "boolean" ? tg.BackButton.isVisible : syncBack.last;
+if (need !== now) { need ? tg.BackButton.show() : tg.BackButton.hide(); }
+syncBack.last = need;
+}
+new MutationObserver(() => { if (!syncBack.raf) syncBack.raf = requestAnimationFrame(syncBack); })
+.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "hidden"] });
+function goBack() {
+syncBack.last = undefined;
+if (closeTopSheet()) return;
 if (!document.getElementById("alphabet").hidden && typeof window.alphabetBack === "function" && window.alphabetBack()) return;
 const tipW = document.getElementById("tipSheet");
 if (tipW) { tipW.remove(); return; }
@@ -5150,14 +5176,23 @@ const csW = document.getElementById("csPlay");
 if (csW) { if (csW._stop) csW._stop(); csW.remove(); return; }
 const hpW = document.getElementById("heroPick");
 if (hpW) { hpW.remove(); if (!homeView.hidden) startHomeBird(); return; }
+if (!onboardView.hidden) return;
+const exClose = document.getElementById("exClose");
+if (!lessonView.hidden && lesson && step < queue.length && !document.getElementById("exAsk") && exClose && !lesson.review && !lesson.practice) { exClose.click(); return; }
 ["exAsk", "hOut"].forEach(id => { const w = document.getElementById(id); if (w) w.remove(); });
 document.querySelectorAll(".wm-sheet").forEach(w => { w.remove(); if (w._done) w._done(); });
 if (window.track) {
 if (!lessonView.hidden && lesson && step < queue.length) track("lesson_exit", lessonTag(lesson));
 else if (!document.getElementById("quest").hidden && typeof quest !== "undefined" && quest && !quest._ended) track("quest_exit", quest.id);
 }
-if (!lessonView.hidden || !document.getElementById("quest").hidden) showPath(); else showHome();
-});
+if (!lessonView.hidden || !document.getElementById("quest").hidden) showPath();
+else if (!document.getElementById("numbers").hidden && window.Numbers) Numbers.leave();
+else if (!document.getElementById("hanukkah").hidden && window.HK) HK.back();
+else showHome();
+window.dispatchEvent(new Event("hirbis:back"));
+}
+window.goBack = goBack;
+if (tg && tg.BackButton) tg.BackButton.onClick(goBack);
 function setIconHero(lessonId) {
 const ch = course && course.chapters.find(c => c.levels.some(l => (l.lessons || []).includes(lessonId)));
 const hero = ch && ch.hero;
@@ -5192,6 +5227,49 @@ askTranslit(showStep);
 })
 .catch(() => { screen.textContent = "Не удалось загрузить урок 😕"; });
 }
+const RESUME_MS = 12 * 3600 * 1000;
+function lessonSaveNow(at) {
+if (at == null) at = step;
+if (!lesson || lessonView.hidden) return;
+if (at >= queue.length) { lessonSaveClear(); return; }
+if (!lesson._friend && typeof lessonFriendHTML === "function") lessonFriendHTML();
+store.set("lessonSave", { t: Date.now(), v: 1, lesson, queue, step: at, mistakes, lessonPoints, combo });
+}
+function lessonSaveClear() { try { localStorage.removeItem("hirbis_lessonSave"); } catch (e) {} }
+new MutationObserver(() => { if (lessonView.hidden) lessonSaveClear(); }).observe(lessonView, { attributes: true, attributeFilter: ["hidden"] });
+function resumeLesson(s) {
+const L = s.lesson;
+if (window.Hearts && !(L.practice || L.review) && !(Hearts.freeId && Hearts.freeId(L.id)) && Hearts.n() <= 0) { Hearts.outModal(); return; }
+stopHomeBird();
+document.querySelectorAll("body > section").forEach(sec => sec.hidden = sec.id !== "lesson");
+lesson = s.lesson; queue = s.queue; step = s.step; mistakes = s.mistakes || 0; lessonPoints = s.lessonPoints || 0;
+combo = s.combo || 0; store.set("combo", combo);
+bar.classList.remove("hot", "max", "run"); updateCombo(false);
+setIconHero(lesson.id);
+ttsPreload(lesson.words.map(w => w.he).concat((lesson.phrases || []).map(p => p.he)));
+if (window.Hearts) Hearts.render();
+if (window.track) track("lesson_start", lessonTag(lesson));
+showStep();
+}
+function offerResume() {
+const s = store.get("lessonSave", null);
+if (!s || s.v !== 1 || !s.lesson || !Array.isArray(s.queue) || Date.now() - s.t > RESUME_MS || !(s.step < s.queue.length)) { lessonSaveClear(); return; }
+if (homeView.hidden || document.querySelector(".tu, #heroPick, #resumeSheet")) return;
+const esc = (x) => String(x == null ? "" : x).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const part = s.lesson.partsTotal ? ` · часть ${(s.lesson.part || 0) + 1} из ${s.lesson.partsTotal}` : "";
+const w = document.createElement("div");
+w.className = "tip-wrap"; w.id = "resumeSheet";
+w.innerHTML = `<div class="tip-card"><div class="tip-badge">📌 ${g("Ты не закончил{m:}{f:а} урок")}</div>
+    <h3>${esc(s.lesson.title || "Урок")}</h3><p>Задание ${s.step + 1} из ${s.queue.length}${part}. Продолжим с того же места?</p>
+    <button class="btn blue tip-go" type="button" id="resGo">Продолжить</button>
+    <button class="btn ghost" type="button" id="resNo" data-close style="margin-top:8px;width:100%">Не сейчас</button></div>`;
+document.body.appendChild(w);
+requestAnimationFrame(() => w.classList.add("show"));
+let used = false;
+const close = () => { used = true; w.style.pointerEvents = "none"; w.classList.remove("show"); setTimeout(() => w.remove(), 250); };
+w.querySelector("#resGo").onclick = () => { if (used) return; close(); resumeLesson(s); };
+w.querySelector("#resNo").onclick = () => { if (used) return; close(); lessonSaveClear(); };
+}
 function lessonTag(l) { return l ? String(l.id) + (l.part != null ? ".p" + (l.part + 1) : "") : ""; }
 function showStep() {
 if (lessonView.hidden) return;
@@ -5199,6 +5277,7 @@ document.body.classList.add("in-lesson");
 bar.style.width = (step / queue.length * 100) + "%";
 if (step >= queue.length) { showFinish(); return; }
 const ex = queue[step];
+lessonSaveNow();
 document.querySelectorAll(".ex-bottom").forEach(e => e.remove());
 screen.classList.toggle("ex", ex.type !== "card" && ex.type !== "phrase_card");
 if (ex.type === "card" && window.showWordCard) showWordCard(ex);
@@ -5255,8 +5334,21 @@ hostAct(n, ms);
 }
 const TASK = { tr: "Выбери перевод", he: "Как это на иврите?", listen: "Что ты слышишь?", build: "Переведи фразу",
 match: "Найди пары", blitz: "Блиц: 30 секунд!" };
+const HOST_NPC = ["seller", "waitress", "grocer", "vendor", "driver", "neighbor", "doctor", "clerk"];
+function lessonFriendHTML() {
+const gnd = profile ? profile.gender : "m", H = window.HirbisChars;
+const old = () => window.friendFigureSVG ? window.friendFigureSVG(gnd) : "";
+if (!H || !window.charImgHTML || !lesson) return old();
+if (!lesson._friend || !H.has(lesson._friend)) {
+const main = gnd === "f" ? "tzila" : "david", other = gnd === "f" ? "david" : "tzila";
+const pick = (list) => { list = list.filter(id => H.has(id)); return list.length ? list[Math.floor(Math.random() * list.length)] : null; };
+const r = Math.random();
+lesson._friend = (r < .45 ? null : r < .65 ? pick([other]) : r < .8 ? pick([gnd === "f" ? "igor" : "talia"]) : pick(HOST_NPC)) || main;
+}
+return H.has(lesson._friend) ? charImgHTML(lesson._friend) : old();
+}
 function hostHTML(title, inner) {
-const fig = window.friendFigureSVG ? window.friendFigureSVG(profile ? profile.gender : "m") : "";
+const fig = lessonFriendHTML();
 setTimeout(() => hostAct("talk", 1300), 60);
 hostIdle();
 const isImg = fig.indexOf('class="ci') >= 0;
@@ -5418,6 +5510,8 @@ refresh();
 };
 pool.appendChild(b);
 });
+const tileH = Math.max(0, ...[...pool.querySelectorAll(".tile")].map(b => b.offsetHeight));
+if (tileH > 20) line.style.setProperty("--rowh", (tileH + 8) + "px");
 function doCheck() {
 const got = [...line.querySelectorAll(".tile")].map(b => b.dataset.he);
 const ok = got.join(" ") === target.join(" ");
@@ -5588,6 +5682,7 @@ flashRed();
 showFeedback(false, wrongDetail ? "Не страшно!" : "Правильный ответ:", wrongDetail || `${word.ru} — ${word.he} (${word.tr})`);
 if (WRONG_AUTO && !window.HAnim) setTimeout(goNext, 2500);
 }
+lessonSaveNow(step + 1);
 }
 function showFeedback(good, title, detail) {
 if (window.HAnim) {
@@ -5679,6 +5774,7 @@ flash.classList.add("on");
 setTimeout(() => flash.classList.remove("on"), 350);
 }
 function showFinish() {
+lessonSaveClear();
 bar.style.width = "100%";
 screen.classList.remove("ex");
 const isPart = lesson.partsTotal > 0 && window.finishLessonPart;
@@ -5891,7 +5987,7 @@ const seg = (key, list) => `<div class="set-seg">${list.map(([v, t]) =>
 const slider = (key, label, soon) => `<label class="set-row"><span>${label}${soon ? ` <i>скоро</i>` : ""}</span>
       <input type="range" min="0" max="100" step="10" data-k="${key}" value="${settings[key]}"><b>${settings[key]}</b></label>`;
 box.innerHTML = `<div class="set-sheet">
-      <div class="set-head"><b>⚙️ Настройки</b><button class="set-x" id="setClose">✕</button></div>
+      <div class="set-head set-nav"><button class="hb-back set-back" id="setClose">‹ Назад</button><b>⚙️ Настройки</b><span></span></div>
       ${window.Plus ? Plus.settingsHTML() : ""}
       ${DARK_ON ? `<div class="set-title">Тема</div>${seg("theme", [["auto", "Как в Telegram"], ["light", "Светлая"], ["dark", "Тёмная"]])}` : ""}
       <div class="set-title">Звук</div>
@@ -10708,11 +10804,11 @@ return Math.min(6, 3 + (n >= 6 ? 1 : 0) + (hard >= 2 ? 1 : 0) + (hard >= 4 || ph
 };
 const PLAN = [
 null,
-["choose_hebrew", "listen", "choose_translation", "match_pairs", "choose_hebrew", "build_phrase", "listen", "choose_hebrew", "choose_translation"],
-["listen", "build_phrase", "choose_hebrew", "listen", "match_pairs", "choose_translation", "build_phrase", "listen", "blitz", "choose_hebrew"],
-["build_phrase", "listen", "choose_hebrew", "build_phrase", "listen", "match_pairs", "choose_hebrew", "blitz", "build_phrase", "listen"],
-["listen", "choose_hebrew", "build_phrase", "listen", "build_phrase", "choose_hebrew", "match_pairs", "listen", "build_phrase", "blitz"],
-["build_phrase", "listen", "listen", "choose_hebrew", "build_phrase", "match_pairs", "choose_hebrew", "build_phrase", "blitz", "listen"]
+["choose_hebrew", "listen", "match_pairs", "build_phrase", "choose_translation", "listen", "choose_hebrew"],
+["listen", "build_phrase", "choose_hebrew", "match_pairs", "listen", "build_phrase", "blitz"],
+["build_phrase", "listen", "choose_hebrew", "build_phrase", "match_pairs", "listen", "blitz"],
+["listen", "build_phrase", "choose_hebrew", "listen", "build_phrase", "match_pairs", "blitz"],
+["build_phrase", "listen", "choose_hebrew", "build_phrase", "listen", "match_pairs", "blitz"]
 ];
 const shuf = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function buildExercises(data, k) {
@@ -10771,6 +10867,8 @@ return out;
 window.startLessonPart = function (id, k) {
 if (starting && Date.now() - starting < 4000) return;
 starting = Date.now();
+const onScreen = () => { const s = [...document.querySelectorAll("body > section")].find(x => !x.hidden); return s ? s.id : ""; };
+const from = onScreen();
 getLesson(id).then(raw => {
 const data = JSON.parse(JSON.stringify(raw));
 const total = partsCount(data);
@@ -10808,17 +10906,26 @@ phHere.add(e.phrase);
 data.exercises.splice(i, 0, { type: "phrase_card", phrase: e.phrase }); i++;
 }
 starting = 0;
+if (onScreen() !== from) return;
 if (k === 0) showTip(id, () => startLesson(data)); else startLesson(data);
 };
-if (k >= 3) {
-const cut = new Promise(res => setTimeout(() => res([]), 1500));
-Promise.race([oldLessonWords(id, 2, data.words), cut]).then(list => {
+const cut = (p) => Promise.race([p, new Promise(res => setTimeout(() => res([]), 1500))]).catch(() => []);
+const extras = [];
+if (k >= 3) extras.push(cut(oldLessonWords(id, 2, data.words)).then(list => {
 list.forEach((v, j) => {
 data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true });
 data.exercises.splice(Math.min(data.exercises.length, 2 + j * 4), 0, { type: j % 2 ? "choose_hebrew" : "listen", word: data.words.length - 1 });
 });
-}).catch(() => {}).then(run);
-} else run();
+}));
+if (k >= 2) extras.push(cut(knownPhrases(id, k === 2 ? 1 : 2, data.phrases)).then(list => {
+data.phrases = data.phrases || [];
+list.forEach((p, j) => {
+data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true });
+const at = Math.min(data.exercises.length, Math.round(data.exercises.length * (j + 1) / (list.length + 1)));
+data.exercises.splice(at, 0, { type: "build_phrase", phrase: data.phrases.length - 1 });
+});
+}));
+Promise.all(extras).then(run);
 }).catch(() => { starting = 0; startLesson(id); });
 };
 let starting = 0;
@@ -10831,6 +10938,27 @@ for (const l of ls) {
 if (!l || out.length >= n) continue;
 const pool = shuf(l.words.slice(0, l.newCount || l.words.length)).filter(w => !isKnown(w) && !/\{[mf]:/.test(w.ru || "") && !seenRu.has(w.ru));
 if (pool.length) { out.push(pool[0]); seenRu.add(pool[0].ru); }
+}
+return out;
+});
+}
+function knownPhrases(cur, n, curPhrases) {
+const marks = store.get("wordMarks", {});
+const known = Object.keys(marks).filter(k => marks[k] === "k");
+if (!known.length) return Promise.resolve([]);
+const one = new Set(known.filter(k => !k.includes(" "))), many = known.filter(k => k.includes(" "));
+const clean = (he) => strip(g(he || "")).replace(/[?!.,״"׳']/g, "").replace(/\s+/g, " ").trim();
+const hasKnown = (he) => { const s = clean(he);
+return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); };
+const here = new Set((curPhrases || []).map(p => clean(p.he)));
+const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)).slice(0, 8);
+if (!ids.length) return Promise.resolve([]);
+return Promise.all(ids.map(x => getLesson(x).catch(() => null))).then(ls => {
+const out = [];
+for (const l of ls) {
+if (!l || out.length >= n) continue;
+const p = shuf(l.phrases || []).find(p => p && p.he && !here.has(clean(p.he)) && hasKnown(p.he));
+if (p) { out.push(p); here.add(clean(p.he)); }
 }
 return out;
 });
@@ -11164,7 +11292,7 @@ function save() { const { word, cur, ...rest } = G; store.set("wordle", rest); }
 function render() {
 const v = view();
 v.innerHTML = `
-      <div class="wd-top"><div class="wd-title">Вордл <span>слово дня</span></div>
+      <div class="wd-top"><button class="mg-back wd-back" id="wdBack" aria-label="Назад">‹</button><div class="wd-title">Вордл <span>слово дня</span></div>
         <button class="wd-help" id="wdHelp" aria-label="Как играть">?</button></div>
       <div class="wd-sub" id="wdSub">${G.done ? "" : "Угадай слово на иврите из 5 букв за 6 попыток"}</div>
       <div class="wd-grid" id="wdGrid" dir="rtl">${Array.from({ length: TRIES }, (_, r) =>
@@ -11173,6 +11301,7 @@ v.innerHTML = `
       <div id="wdBottom"></div>`;
 G.rows.forEach((row, r) => paintRow(r, row.g, row.s, false));
 document.getElementById("wdHelp").onclick = help;
+document.getElementById("wdBack").onclick = () => window.goBack ? goBack() : showHome();
 if (G.done) showResult(false); else keyboard();
 hintLine();
 }
@@ -11415,7 +11544,7 @@ document.getElementById("mgLockGo").onclick = () => { mgView = null; showPath();
 };
 function lessonsWord(n) { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? "урок" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "урока" : "уроков"; }
 window.mgSetView = (v) => { mgView = v; };
-if (tg && tg.BackButton) tg.BackButton.onClick(() => {
+window.addEventListener("hirbis:back", () => {
 if (mgView === "wheel" || wdFromMenu) { wdFromMenu = false; openMinigames(); }
 else mgView = null;
 });
@@ -12044,10 +12173,11 @@ var kind = KIND[o.kind] ? o.kind : "chest", reward = o.reward || {}, v = view(re
 var RM = reduced(), timers = [], i = 0, topTaps = 0, need = Math.random() < .5 ? 1 : 2, busy = false, phase = "tap", lastTap = 0;
 function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 var ov = el("div", "cx-ov" + (RM ? " cx-rm" : ""));
-ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", KIND[kind]); ov.tabIndex = -1;
+var title = o.title ? esc(o.title) : KIND[kind];
+ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", o.title || KIND[kind]); ov.tabIndex = -1;
 ov.innerHTML =
 '<div class="cx-bg"></div><div class="cx-flash"></div>' +
-'<div class="cx-top"><div class="cx-kind">' + KIND[kind] + '</div><div class="cx-rname"></div><div class="cx-pips">' +
+'<div class="cx-top"><div class="cx-kind">' + title + '</div><div class="cx-rname"></div><div class="cx-pips">' +
 ORDER.map(function (r) { return '<i class="cx-pip" style="--pc:' + RARITY[r].color + '"></i>'; }).join("") + "</div></div>" +
 '<div class="cx-up">⬆ Уровень повышен!</div>' +
 '<div class="cx-stage"><div class="cx-rays"></div><div class="cx-beam"></div>' +
@@ -12214,7 +12344,8 @@ const RAR = {
 rare: { n: "Редкий", c: "#3cae5c" }, super: { n: "Сверхредкий", c: "#3a8ad6" }, epic: { n: "Эпический", c: "#8b5cf6" },
 mythic: { n: "Мифический", c: "#e5484d" }, legendary: { n: "Легендарный", c: "#f2b630" }
 };
-const KIND = { chest: { n: "Сундук", ic: "🎁" }, big: { n: "Большой сундук", ic: "🧰" }, daily: { n: "Ежедневный сундук", ic: "📦" }, welcome: { n: "Приветственный сундук", ic: "🎉" } };
+const KIND = { chest: { n: "Сундук", ic: "🎁" }, big: { n: "Большой сундук", ic: "🧰" }, daily: { n: "Ежедневный сундук", ic: "📦" }, welcome: { n: "Приветственный сундук", ic: "🎉" },
+hanukkah: { n: "Сундук «Ханука»", ic: "🕎" } };
 const SRC = { lesson: "за урок", level: "за уровень", quest: "за уровень", daily: "ежедневный", shop: "куплен", buy: "куплен", gift: "подарок", admin: "подарок", welcome: "подарок за старт" };
 const CAT = [
 { id: "chest", kind: "chest", name: "Сундук", ic: "🎁", price: { bur: 200 }, gives: "chest" },
@@ -12234,6 +12365,7 @@ const CAT = [
 { id: "badge_rocket", kind: "badge", name: "Ракета", ic: "🚀", price: { gems: 50 } },
 { id: "badge_gem", kind: "badge", name: "Бриллиант", ic: "💎", price: { gems: 60 } },
 { id: "badge_hibri", kind: "badge", name: "Хибри", ic: "🐦", price: { gems: 80 } },
+{ id: "badge_hanukkah", kind: "badge", name: "Чудо Хануки", ic: "🕎", price: { gems: 0 }, event: "hanukkah" },
 { id: "nick_coupon", kind: "nick_coupon", name: "Купон «редкий ник»", ic: "🏷", price: { gems: 300 } },
 { id: "nick_slot", kind: "nick_slot", name: "Ещё одно место под ник", ic: "➕", price: { gems: 100 } },
 { id: "freeze", kind: "freeze", name: "Заморозка серии", ic: "❄️", price: { bur: 150 } },
@@ -12253,7 +12385,7 @@ const base = BY_ID[id] || {};
 const kind = v.slot || (v.kind === "chest" ? "chest" : base.kind || id);
 const price = v.cur && v.price != null ? { [v.cur === "gems" ? "gems" : "bur"]: +v.price } : base.price || {};
 const rare = ["frame", "color", "badge"].includes(kind) && (price.gems || 0) > 80;
-return Object.assign({}, base, { id, kind, price, rare, name: base.name || String(v.name || id), ic: base.ic || v.icon,
+return Object.assign({}, base, { id, kind, price, rare, name: base.name || String(v.name || id), ic: base.ic || v.icon, event: base.event || (v.event ? String(v.event) : undefined),
 gives: base.gives || (kind === "chest" ? (/big/.test(id) ? "big" : "chest") : undefined) });
 });
 }
@@ -12334,7 +12466,7 @@ const kind = r.kind || (ch && ch.kind) || "chest";
 const steps = Array.isArray(r.steps) && r.steps.length ? r.steps : [r.rarity || "rare"];
 if (r.reward && (r.reward.type === "hearts" || r.reward.type === "freeze")) applyPerk(r.reward.type);
 if (window.ChestFX && typeof ChestFX.play === "function") {
-try { await ChestFX.play({ kind: KIND[kind] && kind !== "welcome" ? kind : (kind === "welcome" ? "big" : "chest"), steps, reward: r.reward }); }
+try { await ChestFX.play({ kind: kind === "welcome" || kind === "hanukkah" ? "big" : KIND[kind] ? kind : "chest", title: kind === "hanukkah" ? KIND.hanukkah.n : undefined, steps, reward: r.reward }); }
 catch (e) { await simpleShow(kind, steps, r.reward); }
 } else await simpleShow(kind, steps, r.reward);
 return r;
@@ -12511,11 +12643,11 @@ const owned = (id) => inv.items.includes(id);
 const tile = (it) => {
 const on = eq[it.kind] === it.id, have = owned(it.id);
 const prev = it.kind === "frame" ? myHead(54, it.id) : it.kind === "color" ? `<span class="sk-name sk-c-${it.id}">${esc(name)}</span>` : `<span class="sk-bigb">${it.ic || "⭐"}</span>`;
-return `<div class="sk-tile${on ? " on" : ""}${it.rare ? " rare" : ""}">${it.rare ? `<i class="sk-rare">редкий</i>` : ""}
+return `<div class="sk-tile${on ? " on" : ""}${it.rare ? " rare" : ""}">${it.rare ? `<i class="sk-rare">редкий</i>` : it.event ? `<i class="sk-rare">ивент</i>` : ""}
         <div class="sk-prev">${prev}</div><div class="sk-n">${esc(it.name)}</div>
         ${have ? `<button class="sh-buy ${on ? "poor" : "go"}" data-eq="${esc(it.kind)}" data-id="${esc(it.id)}">${on ? "Снять" : "Надеть"}</button>` : buyBtn(it)}</div>`;
 };
-const group = (kind, title) => { const l = items.filter(x => x.kind === kind); return l.length ? `<div class="sh-h">${title}</div><div class="sk-grid">${l.map(tile).join("")}</div>` : ""; };
+const group = (kind, title) => { const l = items.filter(x => x.kind === kind && (!x.event || owned(x.id))); return l.length ? `<div class="sh-h">${title}</div><div class="sk-grid">${l.map(tile).join("")}</div>` : ""; };
 const badge = eq.badge && BY_ID[eq.badge] ? BY_ID[eq.badge].ic : "";
 body.innerHTML = `
       <div class="sk-me">${myHead(76, eq.frame)}<div><span class="sk-name${eq.color ? " sk-c-" + esc(eq.color) : ""}">${esc(name)}</span>${badge ? ` <span class="sk-badge">${badge}</span>` : ""}<small>Так тебя видят друзья</small></div></div>
@@ -12615,6 +12747,10 @@ function st() {
 let s = store.get(K, null);
 if (!s) s = { spent: 0, bonus: 0, gems: 0, coupons: 0, chests: [{ id: 1, kind: "welcome", src: "welcome", at: Date.now() / 1e3 }], next: 2, items: [], equip: {}, daily: "", seenL: lessonsDone(), seenQ: questsDone() };
 lessonsDone().forEach(id => { if (!s.seenL.includes(id)) { s.seenL.push(id); s.chests.push({ id: s.next++, kind: "chest", src: "lesson", at: Date.now() / 1e3 }); } });
+const hk = Object.assign({}, ((store.get("hanukkah", {}) || {}).c) || {}, ((store.get("hk_test", {}) || {}).c) || {});
+s.hkSeen = s.hkSeen || [];
+Object.keys(hk).forEach(d => { if (/^2026-12-(0[4-9]|1[01])$/.test(d) && !s.hkSeen.includes(d)) { s.hkSeen.push(d); s.bonus += 50; } });
+if (s.hkSeen.length >= 8 && !s.hkDone) { s.hkDone = 1; s.chests.push({ id: s.next++, kind: "hanukkah", src: "event", at: Date.now() / 1e3 }); if (!s.items.includes("badge_hanukkah")) s.items.push("badge_hanukkah"); }
 questsDone().forEach(id => { if (!s.seenQ.includes(id)) { s.seenQ.push(id); s.chests.push({ id: s.next++, kind: "big", src: "level", at: Date.now() / 1e3 }); } });
 return s;
 }
@@ -12629,10 +12765,10 @@ inv: { items: s.items, equip: Object.assign({ frame: "", color: "", badge: "" },
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 const ORDER = ["rare", "super", "epic", "mythic", "legendary"], UP = { rare: .5, super: .4, epic: .3, mythic: .4 };
-const START = { chest: 0, daily: 0, big: 2, welcome: 2 };
+const START = { chest: 0, daily: 0, big: 2, welcome: 2, hanukkah: 2 };
 function reward(s, rar) {
 const skin = (cheap) => {
-const l = CAT.filter(x => ["frame", "color", "badge"].includes(x.kind) && ((x.price.gems || 0) <= 80) === cheap && !s.items.includes(x.id));
+const l = CAT.filter(x => ["frame", "color", "badge"].includes(x.kind) && !x.event && ((x.price.gems || 0) <= 80) === cheap && !s.items.includes(x.id));
 if (!l.length) { const g = cheap ? 40 : 120; s.gems += g; return { type: "gems", amount: g }; }
 const it = pick(l); s.items.push(it.id); return { type: "skin", item: { id: it.id, name: it.name, icon: it.ic || "", slot: it.kind } };
 };
@@ -12666,6 +12802,7 @@ return out({ ok: true, kind: c.kind, steps, rarity: ORDER[k], reward: reward(s, 
 }
 case "/buy": {
 const it = BY_ID[b.item]; if (!it) return out({ error: "Такого товара нет" });
+if (it.event) return out({ error: "Это награда ивента — её не купить 🙂" });
 if (["frame", "color", "badge"].includes(it.kind) && s.items.includes(it.id)) return out({ error: "Это уже твоё 🙂" });
 if (it.price.gems != null) { if (s.gems < it.price.gems) return short("gems", it.price.gems); s.gems -= it.price.gems; }
 else { if (burOf(s) < it.price.bur) return short("bur", it.price.bur); s.spent += it.price.bur; }
@@ -12693,7 +12830,7 @@ let rt = null;
 const origSet = store.set.bind(store);
 store.set = (k, v) => {
 origSet(k, v);
-if (k === "done" || /^quest_q-/.test(k) || /^points_/.test(k)) { clearTimeout(rt); rt = setTimeout(refresh, live() ? 5000 : 400); }
+if (k === "done" || k === "hanukkah" || k === "hk_test" || /^quest_q-/.test(k) || /^points_/.test(k)) { clearTimeout(rt); rt = setTimeout(refresh, live() ? 5000 : 400); }
 };
 const Eco = window.Eco = { me, refresh, spend, buy, open, equip, daily, bur, gems, chipsHTML, paint, openShop, needSheet, burWord, skin, catalog, RAR, KIND, PRICE: MINIGAME_PRICE, _quiet: false, mock: Mock };
 const card = document.getElementById("go-shop");
@@ -13044,7 +13181,8 @@ function autoIntro() {
 const lvl = course.chapters[0].levels[0];
 if (lvl.intro !== "taxi" || store.get("taxiSeen", false) || autoIntro.tried) return false;
 autoIntro.tried = true;
-showTaxi(() => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]));
+const lesson1 = () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]);
+showTaxi(() => (window.Numbers && !Numbers.done()) ? openNumbers({ fromPath: true, next: lesson1 }) : lesson1());
 return true;
 }
 function levelOpen(ch, i) { return testMode() || i === 0 || levelDone(ch.levels[i - 1]); }
@@ -13076,19 +13214,25 @@ const questDone = store.get("quest_q-" + lvl.quest, false);
 const questGold = store.get("questGold_q-" + lvl.quest, false);
 const isQ2 = !!(window.startQuest2 && (window.Q2_READY || []).includes(lvl.quest));
 const nextIdx = lvl.lessons.findIndex(id => !done.includes(id));
+const numStep = lvlIdx === 0 && !!window.Numbers;
+const numDone = !numStep || Numbers.done();
+const numFirst = numStep && !numDone && !done.some(id => /^a1-/.test(id));
+const numHTML = numStep ? `<button class="p-num${numDone ? " done" : numFirst ? " cur" : ""}" id="p-num">
+      ${numFirst ? `<div class="p-start">Старт</div>` : ""}<span class="p-num-ic">${numDone ? "✓" : "123"}</span>
+      <span class="p-num-t"><b>Шаг 0 · Цифры от 0 до 10</b><small>${numDone ? "Пройдено · можно повторить" : "Научись считать — 5 минут"}</small></span></button>` : "";
 const offs = [0, 60, 90, 60, 0, -60, -90];
 const nodes = lvl.lessons.map((id, k) => {
 const st = done.includes(id) ? (gold.includes(id) ? "done gold" : "done") : (k === nextIdx || testMode()) ? "current" : "locked";
 const icon = st === "done gold" ? "★" : st === "done" ? "✓" : st === "locked" ? "🔒" : (k + 1);
 return `<div class="p-node-wrap${st === "current" && k === nextIdx ? " cur" : ""}" style="transform:translateX(${offs[k % offs.length]}px)">
-      ${st === "current" && k === nextIdx ? `<div class="p-start">Старт</div>` : ""}
+      ${st === "current" && k === nextIdx && !numFirst ? `<div class="p-start">Старт</div>` : ""}
       <button class="p-node ${st}" data-lesson="${id}" data-k="${k}">${icon}</button>
       <div class="p-label">Урок ${k + 1}</div>
     </div>`;
 }).join("");
 pathView.classList.toggle("p-fresh", !testMode() && !done.some(id => /^a1-/.test(id)));
 pathView.innerHTML = `
-    <button class="p-settings" id="p-settings" aria-label="Настройки">⚙️</button>
+    <div class="p-nav"><button class="hb-back" id="p-back">‹ Назад</button><button class="p-settings" id="p-settings" aria-label="Настройки">⚙️</button></div>
     ${testMode() ? `<div class="p-test">🔓 Режим тестировщика: всё открыто</div>` : ""}
     <div class="p-chapter">
       <div class="p-ch-badge">${ch.id}</div>
@@ -13107,6 +13251,7 @@ k === "gold" ? `все ${ch.levels.length} уровней золотые` : `${m
       <div class="p-level-bar"><div style="width:${done.filter(id => lvl.lessons.includes(id)).length / lvl.lessons.length * 100}%"></div></div>
     </div>
     ${lvl.introButton ? `<button class="p-scene" id="p-taxi">${lvl.introButton}</button>` : ""}
+    ${numHTML}
     <div class="p-track">${nodes}</div>
     <button class="p-quest ${allDone ? (questDone ? (questGold ? "done gold" : "done") : "open") : "locked"}" id="p-quest">
       ${questIcon(lvl.questImg)}
@@ -13138,12 +13283,16 @@ if (curId) store.set("pathCur", curId);
 pathView.querySelectorAll(".p-node").forEach(b => b.onclick = () => {
 if (b.classList.contains("locked")) { showToast("Сначала пройди предыдущий урок"); vibrate("warning"); return; }
 const id = b.dataset.lesson;
-const go = (k) => window.startLessonPart ? startLessonPart(id, k) : startLesson(id);
+const go0 = (k) => window.startLessonPart ? startLessonPart(id, k) : startLesson(id);
+const go = (k) => (numFirst && +b.dataset.k === 0) ? openNumbers({ fromPath: true, next: () => go0(k) }) : go0(k);
 const run = (k) => { if (+b.dataset.k === 0 && lvl.intro === "taxi" && !store.get("taxiSeen", false)) showTaxi(() => go(k)); else go(k); };
 if (window.partsPopover) partsPopover(b, +b.dataset.k, run); else run();
 });
 if (window.partsDecorate) partsDecorate(lvl, pathView);
+const pn = document.getElementById("p-num");
+if (pn) pn.onclick = () => openNumbers({ fromPath: true, next: numDone ? null : () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]) });
 document.getElementById("p-settings").onclick = openSettings;
+document.getElementById("p-back").onclick = () => window.goBack ? goBack() : showHome();
 pathView.querySelectorAll(".p-rev").forEach(b => b.onclick = () => startReview(lvl.id, +b.dataset.rev));
 const q2 = document.getElementById("p-q2");
 if (q2) q2.onclick = () => startQuest(q2.dataset.q);
@@ -13170,7 +13319,7 @@ if (cur) setTimeout(() => cur.scrollIntoView({ behavior: "smooth", block: "cente
 try {
 (function () {
 const API = "https://89-23-99-107.sslip.io/hapi";
-const NOSYNC = ["testmode", "combo", "nolisten_until", "nospeak_until", "sync_ver", "sync_hash", "sync_ok", "sync_me", "sync_want", "adminmode", "allru", "autoplay", "plus", "eco", "eco_mock", "rig_on"];
+const NOSYNC = ["testmode", "combo", "nolisten_until", "nospeak_until", "sync_ver", "sync_hash", "sync_ok", "sync_me", "sync_want", "adminmode", "allru", "autoplay", "plus", "eco", "eco_mock", "rig_on", "lessonSave", "adm_list", "hk_test"];
 const P = "hirbis_";
 const tgApp = window.Telegram && window.Telegram.WebApp;
 const initData = tgApp && tgApp.initData;
@@ -13186,6 +13335,7 @@ function snapshot() { const o = {}; syncKeys().sort().forEach(k => { o[k.slice(P
 function hash(o) { const s = JSON.stringify(o); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h + ":" + s.length; }
 function applyState(state, ver) {
 syncKeys().forEach(k => localStorage.removeItem(k));
+localStorage.removeItem(P + "lessonSave");
 Object.entries(state || {}).forEach(([k, v]) => { if (!NOSYNC.includes(k)) localStorage.setItem(P + k, v); });
 lsSet("sync_ver", ver); lsSet("sync_hash", hash(snapshot()));
 }
@@ -13205,7 +13355,7 @@ const er = new Error(msg); er.server = true; throw er;
 }
 const res = await r.json();
 if (res && res.error === "need_pin") {
-lsSet("adminmode", null);
+lsSet("adminmode", null); lsSet("adm_list", null);
 const sh = document.getElementById("syAdminSheet"); if (sh) sh.classList.remove("show");
 if (typeof showToast === "function") showToast("🔒 Введи пароль админа заново (⚙️)");
 throw new Error("need_pin");
@@ -13260,7 +13410,7 @@ const box = sheet("syNotice", `<div class="sy-ntc-bird" id="syNtcBird"></div>
       <div class="set-head"><b>📬 Новости для тебя</b></div>
       ${items.map(n => `<div class="sy-ntc ${esc(n.mood)}"><div>${esc(n.text)}</div>${n.note ? `<div class="sy-ntc-note">💬 ${esc(n.note)}</div>` : ""}
         <span>${new Date(n.at * 1000).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</span></div>`).join("")}
-      <button class="btn blue sy-wide" id="syNtcOk">Понятно</button>`);
+      <button class="btn blue sy-wide" id="syNtcOk" data-close>Понятно</button>`);
 box.dataset.items = JSON.stringify(items);
 if (window.HAnim) HAnim.mascot(box.querySelector("#syNtcBird"), sad ? "sad" : happy ? "cheer" : "talk", { size: 80 });
 if (typeof vibrate === "function") vibrate(sad ? "warning" : "success");
@@ -13399,7 +13549,7 @@ lsSet("adminmode", { t: r.session, until: r.until }); showToast("👑 Режим
 };
 const pinIn = box.querySelector("#syPin"); if (pinIn) pinIn.onkeydown = (e) => { if (e.key === "Enter") on.click(); };
 const off = box.querySelector("#syAdmOff");
-if (off) off.onclick = async () => { await call("/admin/logout", { session: admSess() }); lsSet("adminmode", null); showToast("Режим админа выключен"); openSettings(); };
+if (off) off.onclick = async () => { await call("/admin/logout", { session: admSess() }); lsSet("adminmode", null); lsSet("adm_list", null); showToast("Режим админа выключен"); openSettings(); };
 const rs = box.querySelector("#syRecSetup");
 if (rs) rs.onclick = async (ev) => {
 ev.preventDefault();
@@ -13432,7 +13582,7 @@ let r;
 try { r = await api("/recover", { phone: lb.querySelector("#syLPhone").value, tg: lb.querySelector("#syLUser").value, password: lb.querySelector("#syLPass").value }); }
 catch (e) { showToast("Нет связи с сервером"); return; }
 if (r.error) { showToast(r.error); vibrate("error"); return; }
-lsSet("sync_ver", 0); lsSet("sync_hash", ""); lsSet("sync_ok", true); lsSet("adminmode", null);
+lsSet("sync_ver", 0); lsSet("sync_hash", ""); lsSet("sync_ok", true); lsSet("adminmode", null); lsSet("adm_list", null);
 showToast("С возвращением, @" + r.handle + "! Загружаю прогресс…"); vibrate("success");
 syncKeys().forEach(k => localStorage.removeItem(k));
 setTimeout(() => location.reload(), 1200);
@@ -13454,8 +13604,17 @@ lsSet("adminmode", l && l.session ? { t: l.session, until: l.until } : null);
 showToast("Пароль изменён 🔐"); openSettings();
 };
 };
-const a = box.querySelector("#syAdmin"); if (a) a.onclick = () => openAdmin();
+const a = box.querySelector("#syAdmin");
+if (a) {
+a.onclick = () => openAdmin();
+if (admSess() && !(admPrefetch && Date.now() - admPrefetch.t < 30000)) {
+const p = api("/admin/list", { q: "" });
+p.catch(e => { if (e && e.message === "need_pin") { admPrefetch = null; if (typeof openSettings === "function") openSettings(); } });
+admPrefetch = { t: Date.now(), p };
 }
+}
+}
+let admPrefetch = null;
 const dt = t => t ? new Date(t * 1000).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
 function openAdmin(handle) {
 const box = sheet("syAdminSheet", `<div class="set-head"><b>👑 Админ-панель</b><button class="set-x" id="syAx">✕</button></div>
@@ -13464,18 +13623,34 @@ const box = sheet("syAdminSheet", `<div class="set-head"><b>👑 Админ-па
       <div id="syCard"></div>`, true);
 box.querySelector("#syAx").onclick = () => box.classList.remove("show");
 const card = box.querySelector("#syCard"), inp = box.querySelector("#syFind");
-const list = async () => {
-card.innerHTML = `<p class="sy-p">Ищу…</p>`;
-try {
-const res = await api("/admin/list", { q: inp.value.trim().replace(/^@/, "") });
-if (res.error) { card.innerHTML = `<p class="sy-p">${esc(res.error)}</p>`; return; }
-card.innerHTML = `<div class="set-note">Всего игроков: <b>${res.total}</b>${inp.value ? ` · найдено: ${res.players.length}` : " · все, сверху — кто заходил недавно"}</div>` +
-res.players.map((x, i) => `<button class="sy-row" data-h="${esc(x.handle)}"><b>${inp.value ? "" : (i + 1) + ". "}${esc(x.game_name || x.name || "без имени")}</b> @${esc(x.handle)}${x.admin ? " 👑" : ""}${x.banned ? " ⛔" : ""}
-            <span>${x.tg_username ? "tg @" + esc(x.tg_username) + " · " : ""}был(а) ${dt(x.last_seen)} · 🔥 ${x.streak} · 📚 ${x.done} · ⭐ ${x.points}</span></button>`).join("");
+const draw = (res, q, stale) => {
+card.innerHTML = `<div class="set-note">Всего игроков: <b>${res.total}</b>${q ? ` · найдено: ${res.players.length}` : " · все, сверху — кто заходил недавно"}${stale ? " · <i>обновляю…</i>" : ""}</div>` +
+res.players.map((x, i) => `<button class="sy-row" data-h="${esc(x.handle)}"><b>${q ? "" : (i + 1) + ". "}${esc(x.game_name || x.name || "без имени")}</b> @${esc(x.handle)}${x.admin ? " 👑" : ""}${x.banned ? " ⛔" : ""}
+          <span>${x.tg_username ? "tg @" + esc(x.tg_username) + " · " : ""}был(а) ${dt(x.last_seen)} · 🔥 ${x.streak} · 📚 ${x.done} · ⭐ ${x.points}</span></button>`).join("");
 card.querySelectorAll(".sy-row").forEach(b => b.onclick = () => openPlayer(b.dataset.h));
-} catch (e) { card.innerHTML = `<p class="sy-p">Нет связи с сервером</p>`; }
+};
+let listSeq = 0;
+const list = async () => {
+const q = inp.value.trim().replace(/^@/, ""), my = ++listSeq;
+const cached = !q && lsGet("adm_list", null);
+if (cached && cached.players) draw(cached, "", true); else card.innerHTML = `<p class="sy-p">Ищу…</p>`;
+try {
+const pre = !q && admPrefetch && Date.now() - admPrefetch.t < 30000 ? admPrefetch.p : null;
+admPrefetch = null;
+const res = await (pre || api("/admin/list", { q }));
+if (my !== listSeq) return;
+if (res.error) { card.innerHTML = `<p class="sy-p">${esc(res.error)}</p>`; return; }
+if (!q) lsSet("adm_list", { total: res.total, players: res.players.slice(0, 200) });
+draw(res, q, false);
+} catch (e) {
+if (my !== listSeq) return;
+if (e && e.message === "need_pin") { box.classList.remove("show"); return; }
+if (cached && cached.players) { draw(cached, "", false); card.querySelector(".set-note").insertAdjacentHTML("beforeend", " · <i>нет связи — список с прошлого раза</i>"); }
+else card.innerHTML = `<p class="sy-p">Нет связи с сервером</p>`;
+}
 };
 const openPlayer = async (h) => {
+listSeq++;
 card.innerHTML = `<p class="sy-p">Открываю @${esc(h)}…</p>`;
 try { renderCard(box, await api("/admin/get", { handle: h }), list); } catch (e) { card.innerHTML = `<p class="sy-p">Нет связи с сервером</p>`; }
 };
@@ -13571,6 +13746,7 @@ promos();
 };
 box.querySelector("#syTabs").onclick = (e) => {
 const b = e.target.closest("button"); if (!b) return;
+listSeq++;
 box.querySelectorAll("#syTabs button").forEach(x => x.classList.toggle("on", x === b));
 b.dataset.t === "log" ? log() : b.dataset.t === "promo" ? promos() : b.dataset.t === "fb" ? feedbackList() : b.dataset.t === "err" ? errorsTab() : list();
 };
@@ -14262,7 +14438,7 @@ const tiles = data.letters.map((L, i) => `
       </button>`).join("");
 root.innerHTML = `
       <div class="ab-wrap ab-in">
-        <div class="ab-hero">${gear}
+        <div class="ab-hero">${gear}<button class="hb-back ab-homeback" id="abBackHome">‹ Назад</button>
           <div class="ab-hero-letters" dir="rtl"><span>א</span><span>ב</span><span>ג</span></div>
           <h2 class="ab-title">Алфавит</h2>
           <p class="ab-sub">Нажми на букву — узнаешь, как она называется и читается</p>
@@ -14274,6 +14450,7 @@ root.innerHTML = `
       </div>`;
 root.querySelectorAll(".ab-tile").forEach(b => b.onclick = () => { pop(); showLetter(+b.dataset.i); });
 root.querySelector("#abHome").onclick = () => showHome();
+root.querySelector("#abBackHome").onclick = () => showHome();
 root.querySelector("#abGear").onclick = () => { if (typeof openSettings === "function") openSettings(); };
 window.scrollTo(0, 0);
 }
@@ -14356,5 +14533,575 @@ else root.querySelector("#abDone").onclick = () => { if (typeof playSound === "f
 window.scrollTo(0, 0);
 }
 function bounce(el) { el.classList.remove("ab-bounce"); void el.offsetWidth; el.classList.add("ab-bounce"); }
+})();
+} catch (e) { setTimeout(function () { throw e; }); }
+/* ===== numbers.js ===== */
+try {
+(function () {
+const sec = () => document.getElementById("numbers");
+let NUM = null, cur = -1;
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const seen = () => store.get("numSeen", []);
+const load = () => NUM ? Promise.resolve(NUM) : fetch("content/he/numbers.json").then(r => r.json()).then(j => (NUM = j.count || []));
+const translitOn = () => !(typeof settings === "object" && settings && String(settings.translit) === "false");
+const voiceOn = () => !(typeof settings === "object" && settings && +settings.voice === 0) && !(typeof noListen === "function" && noListen());
+function show() {
+if (typeof stopHomeBird === "function") stopHomeBird();
+document.querySelectorAll("body > section").forEach(s => s.hidden = s.id !== "numbers");
+window.scrollTo(0, 0);
+}
+let opts = {};
+const leave = () => { if (opts.fromPath && typeof showPath === "function") showPath(); else showHome(); };
+window.Numbers = { done: () => !!store.get("numDone", false), get fromPath() { return !!opts.fromPath; }, leave };
+window.openNumbers = function (o) {
+opts = o || {};
+show();
+sec().innerHTML = `<div class="mg-top"><button class="mg-back" id="nmBack" aria-label="Назад">‹</button><div class="mg-title">Цифры</div><span></span></div>
+      <p class="task">Загрузка…</p>`;
+sec().querySelector("#nmBack").onclick = leave;
+load().then(board).catch(() => { sec().querySelector(".task").textContent = "Не получилось загрузить цифры 😕 Проверь интернет"; });
+};
+function board() {
+qid++;
+const s = seen();
+sec().innerHTML = `
+      <div class="mg-top"><button class="mg-back" id="nmBack" aria-label="Назад">‹</button><div class="mg-title">Цифры</div><span></span></div>
+      <div class="nm-focus" id="nmFocus"><div class="nm-hint">${opts.next && !window.Numbers.done() ? "<b>Сначала цифры — потом сразу Урок 1.</b><br>" : ""}👆 Нажми на цифру — услышишь, как она звучит.<br><small>Так считают: «раз, два, три», номер телефона, автобуса. С шекелями цифры звучат чуть иначе — это будет в уроках.</small></div></div>
+      <div class="nm-grid">${NUM.map((x, i) => `<button class="nm-tile${s.includes(x.n) ? " seen" : ""}${i === cur ? " on" : ""}" data-i="${i}">
+        <b>${x.n}</b><span dir="rtl">${esc(x.he)}</span>${translitOn() ? `<i class="tr">${esc(x.tr)}</i>` : ""}</button>`).join("")}</div>
+      <div class="nm-count">⭐ Открыто: <b id="nmSeenN">${s.length}</b> из ${NUM.length}${window.Numbers.done() ? " · ✓ проверка пройдена" : ""}</div>
+      <button class="btn blue nm-quiz-go" id="nmQuiz">🎯 Проверь себя</button>
+      ${opts.next && window.Numbers.done() ? `<button class="btn ghost nm-next" id="nmNext">Дальше: Урок 1 ›</button>` : ""}`;
+sec().querySelector("#nmBack").onclick = leave;
+const nx = sec().querySelector("#nmNext"); if (nx) nx.onclick = goNextStep;
+sec().querySelectorAll(".nm-tile").forEach(b => b.onclick = () => focus(+b.dataset.i));
+sec().querySelector("#nmQuiz").onclick = quiz;
+if (cur >= 0) focus(cur, true);
+}
+function focus(i, quiet) {
+const x = NUM[i]; if (!x) return;
+cur = i;
+sec().querySelectorAll(".nm-tile").forEach(b => b.classList.toggle("on", +b.dataset.i === i));
+const f = sec().querySelector("#nmFocus");
+f.innerHTML = `<div class="nm-card">
+        <div class="nm-digit">${x.n}</div>
+        <div class="nm-words"><div class="nm-he" dir="rtl">${esc(x.he)}</div><div class="nm-tr tr">${esc(x.tr)}</div><div class="nm-ru">${esc(x.ru)}</div></div>
+        <button class="nm-spk" id="nmSpk" aria-label="Послушать">${window.SPK || "🔊"}</button>
+      </div>`;
+f.classList.remove("pop"); void f.offsetWidth; f.classList.add("pop");
+const say = () => { if (typeof speak === "function") speak(x.he); };
+f.querySelector("#nmSpk").onclick = say;
+f.querySelector(".nm-card").onclick = (e) => { if (e.target.closest("#nmSpk")) return; say(); };
+if (!quiet) { say(); if (typeof vibrate === "function") vibrate("light"); }
+const s = seen();
+if (!s.includes(x.n)) {
+s.push(x.n); store.set("numSeen", s);
+const t = sec().querySelector(`.nm-tile[data-i="${i}"]`); if (t) t.classList.add("seen");
+const c = sec().querySelector("#nmSeenN"); if (c) c.textContent = s.length;
+}
+}
+function goNextStep() { const f = opts.next; opts = {}; if (f) f(); else leave(); }
+const ROUNDS = 6, PASS = 5;
+let qid = 0;
+const live = (my) => my === qid && !sec().hidden;
+function quiz() {
+const my = ++qid;
+const order = shuffle(NUM.map((_, i) => i)).slice(0, ROUNDS);
+let r = 0, ok = 0, deaf = false;
+const next = () => {
+if (!live(my)) return;
+if (r >= ROUNDS) return finish();
+const i = order[r], x = NUM[i];
+const choices = shuffle([i].concat(shuffle(NUM.map((_, j) => j).filter(j => j !== i)).slice(0, 3)));
+const ears = voiceOn() && !deaf;
+sec().innerHTML = `
+        <div class="mg-top"><button class="mg-back" id="nmBack" aria-label="К цифрам">‹</button><div class="mg-title">Проверь себя</div><span class="nm-step">${r + 1}/${ROUNDS}</span></div>
+        <div class="nm-qbar"><i style="width:${r / ROUNDS * 100}%"></i></div>
+        <div class="nm-ask">${ears
+? `<div class="nm-ask-t">Какую цифру ты слышишь?</div><button class="nm-big-spk" id="nmAgain" aria-label="Послушать ещё">${window.SPK || "🔊"}</button><button class="nm-deaf" id="nmDeaf">🔇 Не слышу</button>`
+: `<div class="nm-ask-t">Какая это цифра?</div><div class="nm-he big" dir="rtl">${esc(x.he)}</div><div class="nm-tr tr">${esc(x.tr)}</div>`}</div>
+        <div class="nm-opts">${choices.map(j => `<button class="nm-opt" data-i="${j}">${NUM[j].n}</button>`).join("")}</div>`;
+sec().querySelector("#nmBack").onclick = board;
+const say = () => { if (live(my) && typeof speak === "function") speak(x.he); };
+if (ears) { sec().querySelector("#nmAgain").onclick = say; setTimeout(say, 250);
+sec().querySelector("#nmDeaf").onclick = () => { deaf = true; next(); }; }
+let done = false;
+sec().querySelectorAll(".nm-opt").forEach(b => b.onclick = () => {
+if (done) return; done = true;
+const good = +b.dataset.i === i;
+b.classList.add(good ? "good" : "bad");
+if (!good) { const right = sec().querySelector(`.nm-opt[data-i="${i}"]`); if (right) right.classList.add("good"); }
+if (good) ok++;
+if (typeof playSound === "function") playSound(good ? "right" : "wrong");
+if (typeof vibrate === "function") vibrate(good ? "success" : "error");
+if (!ears || !good) say();
+r++; setTimeout(next, good ? 700 : 1500);
+});
+};
+const finish = () => {
+const perfect = ok === ROUNDS, passed = ok >= PASS;
+const first = passed && !window.Numbers.done();
+if (passed) store.set("numDone", true);
+const next = passed && opts.next;
+sec().innerHTML = `
+        <div class="mg-top"><button class="mg-back" id="nmBack" aria-label="К цифрам">‹</button><div class="mg-title">Проверь себя</div><span></span></div>
+        <div class="nm-end"><div class="nm-bird" id="nmBird"></div>
+          <h2>${perfect ? "Отлично! 🎉" : passed ? "Хорошо! 👍" : "Ещё немного потренируемся 💪"}</h2>
+          <p>Угадано: <b>${ok} из ${ROUNDS}</b>${first ? "<br>Ты умеешь считать до 10 на иврите! Шаг 0 пройден ✓" : passed ? "" : `<br>Нужно ${PASS} из ${ROUNDS} — посмотри цифры ещё раз и попробуй снова`}</p>
+          ${next ? `<button class="btn blue" id="nmNext">Дальше: Урок 1 ›</button><button class="btn ghost" id="nmMore">Ещё раз</button>`
+: `<button class="btn blue" id="nmMore">Ещё раз</button><button class="btn ghost" id="nmBoard">К цифрам</button>`}
+          ${!passed && opts.next ? `<button class="nm-skip" id="nmSkip">Пропустить — сразу к уроку 1 ›</button>` : ""}</div>`;
+if (window.HAnim) { try { HAnim.mascot(sec().querySelector("#nmBird"), perfect ? "cheer" : passed ? "happy" : "think"); } catch (e) {} }
+sec().querySelector("#nmBack").onclick = board;
+sec().querySelector("#nmMore").onclick = quiz;
+const bd = sec().querySelector("#nmBoard"); if (bd) bd.onclick = board;
+const nx = sec().querySelector("#nmNext"); if (nx) nx.onclick = goNextStep;
+const sk = sec().querySelector("#nmSkip"); if (sk) sk.onclick = goNextStep;
+if (first && typeof playSound === "function") playSound("finish");
+};
+next();
+}
+function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+})();
+} catch (e) { setTimeout(function () { throw e; }); }
+/* ===== hanukkah.js ===== */
+try {
+(function () {
+const IMG = "assets/event/hanukkah/";
+const DATES = [4, 5, 6, 7, 8, 9, 10, 11].map(d => "2026-12-" + String(d).padStart(2, "0"));
+const LAST = "2026-12-12";
+const START = Date.UTC(2026, 11, 4);
+const sec = () => document.getElementById("hanukkah");
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const G = (s) => (typeof g === "function" ? g(s) : String(s || ""));
+const SPK = () => window.SPK || "🔊";
+let DATA = null, testDay = 0, inTask = false, tid = 0;
+const isTester = () => typeof testMode === "function" && testMode();
+const KEY = () => (isTester() && testDay ? "hk_test" : "hanukkah");
+function dayNo() {
+if (isTester() && testDay) return testDay;
+const d = new Date(Date.now() + 3 * 3600e3);
+return Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - START) / 864e5) + 1;
+}
+const todayDate = () => { const n = dayNo(); return n >= 1 && n <= 8 ? DATES[n - 1] : n === 9 ? LAST : ""; };
+const active = () => { const n = dayNo(); return n >= 1 && n <= 9; };
+function st() {
+const s = store.get(KEY(), {}) || {};
+return { c: (s.c && typeof s.c === "object") ? s.c : {}, fix: s.fix || "", seen: !!s.seen, opened: !!s.opened };
+}
+const save = (s) => store.set(KEY(), s);
+const litN = (s) => DATES.filter(d => (s || st()).c[d]).length;
+const missed = (s) => { const t = todayDate(); return DATES.filter(d => d < t && !s.c[d]); };
+const freezes = () => { const s = store.get("streak", {}) || {}; return s.freezes == null ? 1 : +s.freezes || 0; };
+const voiceOn = () => !(typeof settings === "object" && settings && +settings.voice === 0);
+const say = (he) => { if (voiceOn() && typeof speak === "function") speak(G(he)); };
+const canMic = () => typeof canSpeakNow === "function" && canSpeakNow() && typeof listenHe === "function";
+const load = () => DATA ? Promise.resolve(DATA) : fetch("content/he/hanukkah.json").then(r => r.json()).then(j => (DATA = j));
+const testing = () => KEY() === "hk_test";
+function hush() {
+try { if (typeof ttsReq !== "undefined") ttsReq++; if (typeof ttsPlayer !== "undefined" && ttsPlayer) ttsPlayer.pause(); } catch (e) {}
+try { if (typeof speechSynthesis !== "undefined") speechSynthesis.cancel(); } catch (e) {}
+}
+function stopRec() { try { if (typeof qRec !== "undefined" && qRec) qRec.abort(); } catch (e) {} }
+function show() {
+if (typeof stopHomeBird === "function") stopHomeBird();
+document.querySelectorAll("body > section").forEach(s => s.hidden = s.id !== "hanukkah");
+window.scrollTo(0, 0);
+}
+const top = (title) => `<div class="mg-top"><button class="mg-back" id="hkBack" aria-label="Назад">‹</button><div class="mg-title">${title}</div><span></span></div>`;
+function bindBack(fn) { const b = sec().querySelector("#hkBack"); if (b) b.onclick = fn || leave; }
+function leave() { tid++; inTask = false; stopRec(); hush(); if (typeof showHome === "function") showHome(); }
+function back() { if (inTask) { tid++; inTask = false; stopRec(); hush(); main(); } else leave(); }
+function paintCard() {
+const b = document.getElementById("go-hanukkah"); if (!b) return;
+const on = active() || isTester();
+b.hidden = !on; if (!on) return;
+const s = st(), n = litN(s), t = todayDate(), img = b.querySelector("img");
+if (img && !img.getAttribute("src")) img.src = IMG + "menorah_8.webp";
+const d = b.querySelector("#hkDesc");
+if (d) d.textContent = !active() ? "Тест: ивент с 4 по 12 декабря" : n >= 8 ? "Все 8 свечей горят! 🎁 Награда ждёт" :
+t && t !== LAST && !s.c[t] ? `Свеча ${dayNo()} ждёт — зажги! 🕯 (горит ${n} из 8)` : `Горит ${n} из 8 · завтра новая свеча`;
+b.classList.toggle("hk-hot", !!(active() && t && t !== LAST && !s.c[t]));
+}
+function open() { show(); sec().innerHTML = top("Ханука") + `<p class="task">Загрузка…</p>`; bindBack();
+load().then(() => { const s = st(); if (!s.seen) intro(); else main(); })
+.catch(() => { sec().querySelector(".task").textContent = "Не получилось загрузить 😕 Проверь интернет"; }); }
+function intro() {
+inTask = false;
+sec().innerHTML = top("Ханука") + `<div class="hk-intro">
+      <img class="hk-intro-men" src="${IMG}menorah_8.webp" alt="">
+      <h2>Ханука — праздник света 🕎</h2>
+      <p>8 вечеров в Израиле зажигают свечи на ханукии — каждый вечер на одну больше.</p>
+      <p>У нас так же: <b>каждый день — новое слово и короткое задание</b>. ${G("{m:Выполнил}{f:Выполнила}")} — свеча зажглась, <b>+50 🥐</b>.</p>
+      <p>Зажги все 8 — получишь <b>сундук «Ханука»</b> и значок <b>🕎 «Чудо Хануки»</b>.</p>
+      <button class="btn blue" id="hkGo">Поехали!</button></div>`;
+bindBack();
+sec().querySelector("#hkGo").onclick = () => { const s = st(); s.seen = true; save(s); main(); };
+}
+function menorahHTML(n, cls) {
+return `<div class="hk-stage${cls ? " " + cls : ""}"><img class="hk-bg" src="${IMG}bg_window.webp" alt="">
+      <img class="hk-men" id="hkMen" src="${IMG}menorah_${n}.webp" alt="Ханукия: горит свечей — ${n}"></div>`;
+}
+function main() {
+inTask = false; tid++;
+const s = st(), n = litN(s), dn = dayNo(), t = todayDate(), miss = missed(s);
+const dayCard = () => {
+if (!active()) return `<div class="hk-card"><b>Ивент начнётся 4 декабря</b><small>Тестировщик: выбери день внизу</small></div>`;
+if (n >= 8) return finalHTML(s);
+if (dn <= 8 && !s.c[t]) return dayHTML(dn, t, `Свеча ${dn} из 8`);
+return `<div class="hk-card"><div class="hk-ok">✓ ${dn <= 8 ? `Свеча ${dn} горит!` : "Сегодня последний день Хануки"}</div>
+        <small>${dn < 8 ? "Завтра — новая свеча и новое слово." : dn === 8 ? "Это была последняя свеча." : miss.length ? "Новых свечей больше нет — но пропущенную можно дозажечь." : ""}</small></div>`;
+};
+const missCard = () => {
+if (!active() || n >= 8 || !miss.length) return "";
+const fixable = !s.fix && (freezes() > 0 || testing());
+return `<div class="hk-card hk-miss">Пропущено свечей: ${miss.length}. ${s.fix ? "Дозажечь можно было один раз — уже использовано." :
+fixable ? `Одну можно дозажечь за ❄️ заморозку серии (у тебя ${freezes()}). Заморозка спишется, только когда свеча загорится.<button class="btn ghost" id="hkFix">Дозажечь день ${DATES.indexOf(miss[0]) + 1} за ❄️ 1</button>` :
+"Дозажечь можно за ❄️ заморозку серии — но заморозок нет."}</div>`;
+};
+sec().innerHTML = top("Ханука") + menorahHTML(n) + `
+      <div class="hk-strip">${DATES.map((d, i) => `<span class="hk-d${s.c[d] ? " lit" : d === t ? " now" : d < t ? " miss" : ""}"><i>${s.c[d] ? "🕯" : d < t ? "·" : i + 1}</i><small>${+d.slice(8)}.12</small></span>`).join("")}</div>
+      ${dayCard()}${missCard()}
+      ${isTester() ? `<div class="hk-test">🧪 День: ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<button data-d="${k}" class="${dayNo() === k && testDay ? "on" : ""}">${k}</button>`).join("")}<button data-d="0" class="${testDay ? "" : "on"}">как есть</button><button id="hkReset">сброс</button></div>` : ""}`;
+bindBack();
+bindDay();
+const fx = sec().querySelector("#hkFix");
+if (fx) fx.onclick = () => { const d = miss[0]; if (freezes() > 0 || testing()) task(DATES.indexOf(d) + 1, d); };
+sec().querySelectorAll(".hk-test [data-d]").forEach(b => b.onclick = () => { testDay = +b.dataset.d; main(); paintCard(); });
+const rs = sec().querySelector("#hkReset"); if (rs) rs.onclick = () => {
+store.set("hk_test", { seen: true });
+const m = store.get("eco_mock", null);
+if (m) { delete m.hkSeen; delete m.hkDone; m.chests = (m.chests || []).filter(c => c.kind !== "hanukkah"); m.items = (m.items || []).filter(i => i !== "badge_hanukkah"); store.set("eco_mock", m); }
+main();
+};
+const fo = sec().querySelector("#hkChest"); if (fo) fo.onclick = () => openChest(fo);
+}
+function dayHTML(k, date, label) {
+const D = DATA.days[k - 1], w = D.word;
+return `<div class="hk-card"><div class="hk-lbl">${label}</div>
+      <div class="hk-word"><div class="hk-he" dir="rtl">${esc(G(w.he))}</div><div class="tr">${esc(w.tr)}</div><div class="hk-ru">${esc(w.ru)}</div>
+        <div class="hk-wbtn"><button class="hk-spk" id="hkSpk" aria-label="Послушать">${SPK()}</button>${canMic() ? `<button class="hk-mic" id="hkMic">🎤 Скажи</button>` : ""}</div>
+        <div class="hk-micres" id="hkMicRes"></div></div>
+      <div class="hk-task">Задание свечи: <b>${esc(G(D.task.title))}</b></div>
+      <button class="btn blue" id="hkTask" data-k="${k}" data-date="${date}">Зажечь свечу 🕯</button></div>`;
+}
+function bindDay() {
+const b = sec().querySelector("#hkTask"); if (!b) return;
+const k = +b.dataset.k, D = DATA.days[k - 1];
+b.onclick = () => task(k, b.dataset.date);
+const sp = sec().querySelector("#hkSpk"); if (sp) sp.onclick = () => say(D.word.he);
+const mc = sec().querySelector("#hkMic"); if (mc) mc.onclick = () => micCheck(mc, [D.word.he], sec().querySelector("#hkMicRes"));
+setTimeout(() => { if (!sec().hidden && sec().querySelector("#hkSpk")) say(D.word.he); }, 400);
+}
+function micCheck(btn, list, out, cb) {
+if (!canMic()) return;
+hush();
+btn.classList.add("on"); btn.disabled = true; if (out) out.textContent = "Говори…";
+listenHe((alts) => {
+btn.classList.remove("on"); btn.disabled = false;
+let best = -1, sc = 0;
+list.forEach((he, i) => alts.forEach(a => { const v = heSim(a, G(he)); if (v > sc) { sc = v; best = i; } }));
+const ok = sc >= 0.55;
+if (out) out.textContent = ok ? "Отлично! 👏" : "Не расслышал — попробуй ещё раз";
+if (typeof vibrate === "function") vibrate(ok ? "success" : "warning");
+if (cb) cb(ok ? best : -1);
+}, (err) => {
+btn.classList.remove("on"); btn.disabled = false;
+if (err === "aborted") { if (out) out.textContent = ""; return; }
+if (out) out.textContent = err === "no-speech" ? "Ничего не слышно — нажми и говори" : "Микрофон не работает — отвечай кнопками";
+if (cb) cb(-1, err);
+});
+}
+function light(date) {
+const s = st(); if (s.c[date]) return main();
+if (date < todayDate()) {
+if (s.fix || (!testing() && freezes() < 1)) { if (typeof showToast === "function") showToast("Дозажечь можно только один раз и только за ❄️"); return main(); }
+if (!testing()) { const sk = store.get("streak", {}) || {}; sk.freezes = freezes() - 1; store.set("streak", sk); }
+s.fix = date;
+}
+s.c[date] = 1; save(s);
+if (!testing() && typeof todayKey === "function") store.set(todayKey(), (+store.get(todayKey(), 0) || 0) + 10);
+const n = litN(s);
+main();
+const m = sec().querySelector("#hkMen"); if (m) { m.src = IMG + "menorah_" + (n - 1) + ".webp"; setTimeout(() => { m.src = IMG + "menorah_" + n + ".webp"; m.parentNode.classList.add("hk-glow"); }, 450); }
+if (typeof playSound === "function") playSound(n >= 8 ? "finish" : "right");
+if (typeof vibrate === "function") vibrate("success");
+const msg = n >= 8 ? "Все 8 свечей горят! Чудо Хануки 🕎" : `🕯 Свеча зажжена! +50 🥐 · горит ${n} из 8`;
+if (window.HAnim) { try { HAnim.play("toast", { text: msg }); if (n >= 8) HAnim.play("confetti", { size: "big" }); } catch (e) {} }
+else if (typeof showToast === "function") showToast(msg);
+paintCard();
+if (window.Eco && typeof Eco.refresh === "function" && !testing()) [6000, 20000].forEach(ms => setTimeout(() => { try { Eco.refresh(); } catch (e) {} }, ms));
+}
+function finalHTML(s) {
+return `<div class="hk-card hk-final"><div class="hk-ok">🎉 Все 8 свечей горят!</div>
+      <img class="hk-chest" src="${IMG}${s.opened ? "chest_open" : "chest_closed"}.webp" alt="Сундук «Ханука»">
+      ${s.opened ? `<small>Сундук открыт. Значок 🕎 «Чудо Хануки» — в Магазине → «Скины» → надень его, пусть друзья видят!</small>`
+: `<button class="btn blue" id="hkChest">🎁 Открыть сундук «Ханука»</button><small>+ значок 🕎 «Чудо Хануки» для ника</small>`}</div>`;
+}
+async function openChest(btn) {
+const msg = (t) => { if (typeof showToast === "function") showToast(t); };
+if (!window.Eco) return msg("Нет связи с сервером — попробуй позже");
+btn.disabled = true; btn.textContent = "Ищу сундук…";
+const find = () => ((Eco.me() || {}).chests || []).find(x => x.kind === "hanukkah");
+const hasBadge = () => (((Eco.me() || {}).inv || {}).items || []).includes("badge_hanukkah");
+let ch = find(), net = true;
+for (let i = 0; !ch && i < 3; i++) {
+const t0 = (Eco.me() || {}).t;
+try { await Eco.refresh(); } catch (e) {}
+net = (Eco.me() || {}).t !== t0;
+ch = find(); if (ch || hasBadge()) break;
+await new Promise(r => setTimeout(r, 2500));
+}
+if (!ch && hasBadge()) {
+const s = st(); s.opened = true; save(s); msg("Сундук уже открыт — в Магазине 🙂"); if (!sec().hidden) main(); return;
+}
+if (!ch) { btn.disabled = false; btn.textContent = "🎁 Открыть сундук «Ханука»"; msg(net ? "Сундук ещё в пути — попробуй через минуту" : "Нет связи с сервером — попробуй позже"); return; }
+const r = await Eco.open(ch.id);
+if (r && !r.error) { const s = st(); s.opened = true; save(s); }
+if (!sec().hidden) main();
+}
+function task(k, date) {
+const T = DATA.days[k - 1].task, my = ++tid;
+inTask = true;
+const live = () => my === tid && !sec().hidden;
+const win = () => { if (!live()) return; inTask = false; light(date); };
+const head = (title) => { sec().innerHTML = top(esc(G(title))); bindBack(back); window.scrollTo(0, 0); };
+({ lesson: tLesson, count: tCount, dreidel: tDreidel, bakery: tBakery, recipe: tRecipe, gelt: tGelt, story: tStory, greet: tGreet }[T.type] || tLesson)(T, head, win, live);
+}
+function tLesson(T, head, win) {
+head("Свеча 1");
+const done = typeof streakInfo === "function" && !!(streakInfo() || {}).todayDone;
+sec().insertAdjacentHTML("beforeend", `<div class="hk-card">${done
+? `<div class="hk-ok">✓ Сегодня ты уже ${G("{m:занимался}{f:занималась}")}!</div><button class="btn blue" id="hkWin">Зажечь свечу 🕯</button>`
+: `<p>Пройди <b>любую часть урока</b> — и возвращайся зажечь свечу. Карточка «Ханука» на главной напомнит.</p><button class="btn blue" id="hkLearn">К урокам ›</button>`}</div>`);
+const w = sec().querySelector("#hkWin"); if (w) w.onclick = win;
+const l = sec().querySelector("#hkLearn"); if (l) l.onclick = () => { tid++; inTask = false; if (typeof showPath === "function") showPath(); };
+}
+function tCount(T, head, win, live) {
+const C = T.candles || {};
+const rounds = shuffle([1, 2, 3, 4, 5, 6, 7, 8]).slice(0, 3);
+let r = 0;
+const next = () => {
+if (!live()) return;
+if (r >= rounds.length) return win();
+const n = rounds[r], opts = shuffle([n].concat(shuffle([1, 2, 3, 4, 5, 6, 7, 8].filter(x => x !== n)).slice(0, 3)));
+head(T.title);
+sec().insertAdjacentHTML("beforeend", menorahHTML(n, "small") + `<p class="hk-hint">${esc(T.hint)} · ${r + 1} из ${rounds.length}</p>
+        <div class="hk-opts">${opts.map(x => `<button class="hk-opt" data-n="${x}"><span dir="rtl">${esc(C[x].he)}</span><i class="tr">${esc(C[x].tr)}</i></button>`).join("")}</div>`);
+let busy = false;
+sec().querySelectorAll(".hk-opt").forEach(b => b.onclick = () => {
+if (busy) return; busy = true;
+const ok = +b.dataset.n === n;
+b.classList.add(ok ? "good" : "bad");
+say(C[b.dataset.n].he);
+if (typeof vibrate === "function") vibrate(ok ? "success" : "error");
+if (ok) { r++; setTimeout(next, 900); } else setTimeout(() => { if (live()) { b.classList.remove("bad"); busy = false; } }, 900);
+});
+};
+next();
+}
+function tDreidel(T, head, win, live) {
+const FILE = { "נ": "nun", "ג": "gimel", "ה": "he", "פ": "pe" };
+const got = [];
+const bar = () => `<div class="hk-phrase" dir="rtl">${T.letters.map(x => `<span class="${got.includes(x.l) ? "on" : ""}">${got.includes(x.l) ? esc(x.he) : x.l + "…"}</span>`).join(" ")}</div>`;
+const spinView = () => {
+if (!live()) return;
+if (got.length >= T.letters.length) return finale();
+head(T.title);
+sec().insertAdjacentHTML("beforeend", bar() + `<div class="hk-dreidel"><img id="hkDr" src="${IMG}dreidel_${FILE[T.letters[0].l]}.webp" alt="Волчок"></div>
+        <p class="hk-hint">На волчке 4 буквы — первые буквы фразы о чуде Хануки. Собери все!</p>
+        <button class="btn blue" id="hkSpin">Крутить! 🌀</button>`);
+sec().querySelector("#hkSpin").onclick = () => {
+const left = T.letters.filter(x => !got.includes(x.l)), L = left[Math.floor(Math.random() * left.length)];
+const img = sec().querySelector("#hkDr"); img.parentNode.classList.add("spin");
+sec().querySelector("#hkSpin").disabled = true;
+let i = 0; const roll = setInterval(() => { if (!live()) return clearInterval(roll); img.src = IMG + "dreidel_" + FILE[T.letters[i++ % 4].l] + ".webp"; }, 140);
+setTimeout(() => { clearInterval(roll); if (!live()) return; img.src = IMG + "dreidel_" + FILE[L.l] + ".webp"; img.parentNode.classList.remove("spin"); ask(L); }, 1600);
+};
+};
+const ask = (L) => {
+sec().insertAdjacentHTML("beforeend", `<div class="hk-card"><b>Выпала буква «${L.l}»!</b> Какое слово начинается на неё?
+        <div class="hk-opts">${shuffle(T.letters).map(x => `<button class="hk-opt" data-l="${x.l}"><span dir="rtl">${esc(x.he)}</span><i class="tr">${esc(x.tr)} — ${esc(x.ru)}</i></button>`).join("")}</div></div>`);
+const sp = sec().querySelector("#hkSpin"); if (sp) sp.remove();
+let busy = false;
+sec().querySelectorAll(".hk-opt").forEach(b => b.onclick = () => {
+if (busy) return; busy = true;
+const ok = b.dataset.l === L.l;
+b.classList.add(ok ? "good" : "bad");
+if (typeof vibrate === "function") vibrate(ok ? "success" : "error");
+if (ok) { say(L.he); got.push(L.l); setTimeout(spinView, 1000); }
+else setTimeout(() => { if (live()) { b.classList.remove("bad"); busy = false; } }, 800);
+});
+};
+const finale = () => {
+head(T.title);
+sec().insertAdjacentHTML("beforeend", bar() + `<div class="hk-card"><div class="hk-he" dir="rtl">${esc(T.phrase.he)}</div><div class="tr">${esc(T.phrase.tr)}</div>
+        <div class="hk-ru">«${esc(T.phrase.ru)}»</div><small>В Израиле на волчке буква פ — פֹּה, «здесь». За границей вместо неё ש — שָׁם (шам), «там».</small>
+        <button class="btn blue" id="hkWin">Зажечь свечу 🕯</button></div>`);
+say(T.phrase.he);
+sec().querySelector("#hkWin").onclick = win;
+};
+spinView();
+}
+function tBakery(T, head, win, live) {
+let i = 0;
+const step = () => {
+if (!live()) return;
+if (i >= T.steps.length) return win();
+const S = T.steps[i], opts = shuffle(S.options);
+head(T.title);
+sec().insertAdjacentHTML("beforeend", `<div class="hk-scene"><img class="hk-bg" src="${IMG}bg_bakery.webp" alt="">
+          ${typeof charImgHTML === "function" && window.HirbisChars && HirbisChars.has("seller") ? `<div class="hk-npc talking">${charImgHTML("seller")}</div>` : ""}
+          <div class="hk-say"><div class="hk-he" dir="rtl">${esc(G(S.he))}</div><div class="tr">${esc(G(S.tr))}</div><div class="hk-ru">${esc(G(S.ru))}</div><button class="hk-spk sm" id="hkAgain">${SPK()}</button></div></div>
+        <div class="hk-opts"${canMic() ? " hidden" : ""}>${opts.map((o, j) => `<button class="hk-opt" data-j="${j}"><span dir="rtl">${esc(G(o.he))}</span><i class="tr">${esc(G(o.tr))} — ${esc(G(o.ru))}</i></button>`).join("")}</div>
+        ${canMic() ? `<button class="hk-mic wide" id="hkMic">🎤 Нажми и ответь</button>
+          <div class="hk-alt"><button id="hkHint">💡 Подсказка</button><button id="hkNoMic">🙊 Не могу говорить</button></div>` : ""}<div class="hk-micres" id="hkMicRes"></div>`);
+say(S.he);
+const npc = sec().querySelector(".hk-npc"); if (npc) setTimeout(() => npc.classList.remove("talking"), 1800);
+sec().querySelector("#hkAgain").onclick = () => say(S.he);
+let busy = false;
+const pick = (j) => {
+if (busy || !live()) return;
+const o = opts[j], b = sec().querySelector(`.hk-opt[data-j="${j}"]`);
+busy = true;
+b.classList.add(o.ok ? "good" : "bad");
+if (typeof vibrate === "function") vibrate(o.ok ? "success" : "error");
+if (o.ok) { say(o.he); i++; setTimeout(step, 1400); }
+else { const r = sec().querySelector("#hkMicRes"); if (r) r.textContent = G(o.why || "Попробуй другой ответ"); setTimeout(() => { if (live()) { b.classList.remove("bad"); busy = false; } }, 1000); }
+};
+sec().querySelectorAll(".hk-opt").forEach(b => b.onclick = () => pick(+b.dataset.j));
+const showOpts = () => { const o = sec().querySelector(".hk-opts"); if (o) o.hidden = false; ["#hkHint", "#hkMic", ".hk-alt"].forEach(q => { const e = sec().querySelector(q); if (e) e.remove(); }); };
+const mc = sec().querySelector("#hkMic");
+if (mc) mc.onclick = () => micCheck(mc, opts.map(o => o.he), sec().querySelector("#hkMicRes"), (j, err) => {
+if (j >= 0) pick(j);
+else if (err && err !== "no-speech") { store.set("nospeak_until", Date.now() + 864e5); showOpts(); }
+});
+const good = opts.find(o => o.ok), words = G(good.he).replace(/[,.!?]/g, "").split(" ");
+let hint = 0;
+const hn = sec().querySelector("#hkHint");
+if (hn) hn.onclick = () => {
+const out = sec().querySelector("#hkMicRes"); hint++;
+if (out) out.innerHTML = hint === 1 ? `💡 Начни так: <b dir="rtl">${esc(words[0])}…</b>`
+: `💡 Скажи: <b dir="rtl">${esc(G(good.he))}</b> <span class="tr">${esc(G(good.tr))}</span>`;
+if (hint >= 2) hn.remove();
+};
+const nm = sec().querySelector("#hkNoMic");
+if (nm) nm.onclick = () => { stopRec(); store.set("nospeak_until", Date.now() + 15 * 60e3); showOpts(); };
+};
+step();
+}
+function tRecipe(T, head, win, live) {
+head(T.title);
+const order = T.steps.map((_, i) => i), mix = shuffle(order);
+let k = 0;
+sec().insertAdjacentHTML("beforeend", `<div class="hk-recipe"><img src="${IMG}latkes_plate.webp" alt=""></div>
+      <ol class="hk-done" id="hkDone"></ol><p class="hk-hint">Что делаем сначала? Нажимай по порядку.</p>
+      <div class="hk-opts">${mix.map(i => `<button class="hk-opt" data-i="${i}"><span dir="rtl">${esc(T.steps[i].he)}</span><i class="tr">${esc(T.steps[i].tr)} — ${esc(T.steps[i].ru)}</i></button>`).join("")}</div>`);
+sec().querySelectorAll(".hk-opt").forEach(b => b.onclick = () => {
+if (!live() || b.disabled) return;
+const i = +b.dataset.i;
+if (i === k) {
+say(T.steps[i].he);
+b.disabled = true; b.classList.add("good");
+sec().querySelector("#hkDone").insertAdjacentHTML("beforeend", `<li><span dir="rtl">${esc(T.steps[i].he)}</span> <small>${esc(T.steps[i].ru)}</small></li>`);
+setTimeout(() => { if (live()) b.remove(); }, 400);
+if (++k >= T.steps.length) setTimeout(win, 1200);
+} else {
+b.classList.add("bad"); if (typeof vibrate === "function") vibrate("error");
+setTimeout(() => b.classList.remove("bad"), 600);
+}
+});
+}
+function tGelt(T, head, win, live) {
+let r = 0;
+const next = () => {
+if (!live()) return;
+if (r >= T.rounds.length) return win();
+const R = T.rounds[r], keys = Object.keys(T.sums).map(Number).filter(x => x !== R.answer);
+const opts = shuffle([R.answer].concat(shuffle(keys).slice(0, 2)));
+head(T.title);
+sec().insertAdjacentHTML("beforeend", `<div class="hk-gelt"><img src="${IMG}gelt_bag.webp" alt="">
+          <div class="hk-coins">${R.coins.map(c => `<span class="hk-coin">${c} ₪</span>`).join("")}</div></div>
+        <p class="hk-hint">Сколько всего шекелей? · ${r + 1} из ${T.rounds.length}</p>
+        <div class="hk-opts">${opts.map(x => `<button class="hk-opt" data-n="${x}"><span dir="rtl">${esc(T.sums[x].he)}</span><i class="tr">${esc(T.sums[x].tr)}</i></button>`).join("")}</div>`);
+let busy = false;
+sec().querySelectorAll(".hk-opt").forEach(b => b.onclick = () => {
+if (busy) return; busy = true;
+const ok = +b.dataset.n === R.answer;
+b.classList.add(ok ? "good" : "bad");
+say(T.sums[b.dataset.n].he);
+if (typeof vibrate === "function") vibrate(ok ? "success" : "error");
+if (ok) { r++; setTimeout(next, 1100); } else setTimeout(() => { if (live()) { b.classList.remove("bad"); busy = false; } }, 900);
+});
+};
+next();
+}
+function tStory(T, head, win, live) {
+let f = 0, q = 0;
+const frame = () => {
+if (!live()) return;
+if (f >= T.frames.length) return quiz();
+const F = T.frames[f];
+sec().innerHTML = `<div class="hk-story"><img class="hk-sbg" src="${IMG}${F.pic}.webp" alt="">
+        <div class="hk-stop">${top("История Хануки")}<div class="hk-dots">${T.frames.map((_, i) => `<i class="${i <= f ? "on" : ""}"></i>`).join("")}</div></div>
+        <div class="hk-cap"><p>${esc(F.ru)}</p><div class="hk-key"><span class="hk-he" dir="rtl">${esc(F.he)}</span><span class="tr">${esc(F.tr)}</span> — ${esc(F.hru)}
+          <button class="hk-spk sm" id="hkKey">${SPK()}</button></div>
+          <button class="btn blue" id="hkNext">${f < T.frames.length - 1 ? "Дальше ›" : "Понятно!"}</button></div></div>`;
+bindBack(back);
+sec().querySelector("#hkKey").onclick = () => say(F.he);
+sec().querySelector("#hkNext").onclick = () => { f++; frame(); };
+};
+const quiz = () => {
+if (!live()) return;
+if (q >= T.quiz.length) return win();
+const Q = T.quiz[q];
+head("Вопрос " + (q + 1) + " из " + T.quiz.length);
+sec().insertAdjacentHTML("beforeend", `<div class="hk-card"><b>${esc(Q.q)}</b></div><div class="hk-opts">${Q.options.map((o, i) => `<button class="hk-opt ru" data-i="${i}">${esc(o)}</button>`).join("")}</div>`);
+let busy = false;
+sec().querySelectorAll(".hk-opt").forEach(b => b.onclick = () => {
+if (busy) return; busy = true;
+const ok = +b.dataset.i === Q.ok;
+b.classList.add(ok ? "good" : "bad");
+if (typeof vibrate === "function") vibrate(ok ? "success" : "error");
+if (ok) { q++; setTimeout(quiz, 800); } else setTimeout(() => { if (live()) { b.classList.remove("bad"); busy = false; } }, 800);
+});
+};
+frame();
+}
+function tGreet(T, head, win, live) {
+const w = DATA.days[7].word;
+head(T.title);
+sec().insertAdjacentHTML("beforeend", `<div class="hk-card"><img class="hk-gift" src="${IMG}gift.webp" alt="">
+      <p>Так поздравляют в Израиле. Скажи вслух:</p>
+      <div class="hk-he big" dir="rtl">${esc(w.he)}</div><div class="tr">${esc(w.tr)}</div><div class="hk-ru">${esc(w.ru)}</div>
+      <button class="hk-spk" id="hkSpk">${SPK()}</button>
+      ${canMic() ? `<button class="btn blue" id="hkMic">🎤 Сказать</button><button class="btn ghost" id="hkSaid">${G("{m:Сказал}{f:Сказала}")} без микрофона</button>`
+: `<button class="btn blue" id="hkSaid">${G("{m:Сказал}{f:Сказала}")} вслух ✓</button>`}
+      <div class="hk-micres" id="hkMicRes"></div></div>`);
+sec().querySelector("#hkSpk").onclick = () => say(w.he);
+say(w.he);
+const done = () => {
+if (!live()) return;
+win();
+const strip = sec().querySelector(".hk-strip"), day = strip && strip.nextElementSibling; if (!day) return;
+day.insertAdjacentHTML("afterend", `<div class="hk-card"><b>📨 Поздравь друзей!</b><small>Открытка «חַג חֲנוּכָּה שָׂמֵחַ» и ссылка на Hirbis</small><button class="btn ghost" id="hkShare">Отправить в Telegram</button></div>`);
+sec().querySelector("#hkShare").onclick = () => {
+const url = "https://t.me/share/url?url=" + encodeURIComponent("https://t.me/HIRBIS_APP_Bot?start=hanukkah") + "&text=" + encodeURIComponent(T.share);
+try { if (window.Telegram && Telegram.WebApp && Telegram.WebApp.openTelegramLink) Telegram.WebApp.openTelegramLink(url); else window.open(url, "_blank"); } catch (e) { window.open(url, "_blank"); }
+};
+};
+sec().querySelector("#hkSaid").onclick = done;
+const mc = sec().querySelector("#hkMic");
+if (mc) mc.onclick = () => micCheck(mc, [w.he], sec().querySelector("#hkMicRes"), (j) => { if (j === 0) setTimeout(done, 700); });
+}
+function shuffle(a) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+window.HK = { open, back, paintCard, active, _setDay: (d) => { testDay = d; } };
+document.addEventListener("DOMContentLoaded", () => {
+const b = document.getElementById("go-hanukkah"); if (b) b.onclick = open;
+paintCard();
+const home = document.getElementById("home");
+if (home) new MutationObserver(() => { if (!home.hidden) paintCard(); }).observe(home, { attributes: true, attributeFilter: ["hidden"] });
+});
+if (document.readyState !== "loading") { const b = document.getElementById("go-hanukkah"); if (b) b.onclick = open; paintCard(); }
 })();
 } catch (e) { setTimeout(function () { throw e; }); }

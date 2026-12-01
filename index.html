@@ -6,9 +6,9 @@
   <title>Hirbis</title>
   <!-- Библиотека Telegram -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="telemetry.js?v=202612012024"></script>   <!-- ошибки и события → админка «🐞» (первым, чтобы ловить всё) -->
+  <script src="telemetry.js?v=202612012308"></script>   <!-- ошибки и события → админка «🐞» (первым, чтобы ловить всё) -->
   <!-- Оформление -->
-  <!-- BUNDLE:CSS --><link rel="stylesheet" href="app.bundle.css?v=202612012024"><!-- /BUNDLE:CSS -->
+  <!-- BUNDLE:CSS --><link rel="stylesheet" href="app.bundle.css?v=202612012308"><!-- /BUNDLE:CSS -->
 </head>
 <body class="theme-light">
   <!-- ===== ГЛАВНЫЙ ЭКРАН ===== -->
@@ -48,6 +48,16 @@
     <div class="today" id="today"></div>
 
     <div class="menu">
+      <!-- Ивент «Ханука» 04–12.12 (hanukkah.js показывает карточку только в эти дни) -->
+      <button class="card hk-home" id="go-hanukkah" hidden>
+        <span class="icon"><img alt=""></span>
+        <span class="text">
+          <span class="name">Ханука · 8 свечей</span>
+          <span class="desc" id="hkDesc">Каждый день — новая свеча</span>
+        </span>
+        <span class="arrow">›</span>
+      </button>
+
       <button class="card main" id="go-learn">
         <span class="icon">🎯</span>
         <span class="text">
@@ -101,7 +111,6 @@
         </span>
         <span class="arrow">›</span>
       </button>
-
       <button class="card soon" data-soon="Другие языки">
         <span class="icon">🌍</span>
         <span class="text">
@@ -129,6 +138,12 @@
 
   <!-- ===== АЛФАВИТ (делает второй чат: alphabet.js, alphabet.css, content/he/alphabet/) ===== -->
   <section id="alphabet" hidden></section>
+
+  <!-- ===== ЦИФРЫ: доска 0–10 и «Проверь себя» (numbers.js, numbers.css, content/he/numbers.json) ===== -->
+  <section id="numbers" hidden></section>
+
+  <!-- ===== ИВЕНТ «ХАНУКА» 04–12.12.2026 (hanukkah.js, hanukkah.css, content/he/hanukkah.json, assets/event/hanukkah) ===== -->
+  <section id="hanukkah" hidden></section>
 
   <!-- ===== ЭКРАН УРОКА ===== -->
   <section id="lesson" hidden>
@@ -164,6 +179,6 @@
   <div id="milestone"></div>
 
   <!-- Логика приложения -->
-  <!-- BUNDLE:JS --><script src="app.bundle.js?v=202612012024"></script><!-- /BUNDLE:JS -->
+  <!-- BUNDLE:JS --><script src="app.bundle.js?v=202612012308"></script><!-- /BUNDLE:JS -->
 </body>
 </html>
