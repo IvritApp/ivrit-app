@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612031529"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612031854"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -1721,6 +1721,8 @@ eyes: { L: [468, 181, 31, 24], R: [553, 180, 29, 25] }, mouth: [509, 235, 33, 13
 const has = (id) => !!RIGS[id];
 const V2R = "20261203a";
 const RIGS2 = {
+david: { top: 22, bottom: 1514, cx: 504, lips: "#62341c", lid: "#392013",
+eyes: { L: [471, 164, 24, 21], R: [538, 158, 23, 21] }, mouth: [510, 216, 37, 13] },
 tzila: { top: 42, bottom: 1496, cx: 506, lips: "#913425", lid: "#301308",
 eyes: { L: [465, 196, 31, 21], R: [550, 195, 30, 21] }, mouth: [509, 249, 31, 12] }
 };
