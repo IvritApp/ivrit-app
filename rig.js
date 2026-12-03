@@ -78,7 +78,8 @@
     const body = `<div class="rg-g rg-torso rg2-body" style="transform-origin:${X(R.cx)}% ${Y(R.bottom)}%">
       <img class="rg-p" src="${src("base")}" alt="" draggable="false" decoding="async" style="${pl}">
       <div class="rg2-facebox" style="${pl}">${faceSVG(R, src, [0, 0, 1024, 1536])}</div></div>`;
-    const gest = GEST.map(g => `<img class="rg2-g rg2-g-${g}" src="${src("g_" + g)}" alt="" draggable="false" decoding="async" style="${pl}">`).join("");
+    // жесты — data-src: картинку грузим, только когда жест впервые понадобился (память слабых телефонов)
+    const gest = GEST.map(g => `<img class="rg2-g rg2-g-${g}" data-src="${src("g_" + g)}" alt="" draggable="false" decoding="async" style="${pl}">`).join("");
     return { body, gest };
   }
 
@@ -126,7 +127,7 @@
     has, has2,
     html2(id, cls) {
       const b = build2(id);
-      return `<div class="ci rig rig2 ${cls || ""}" data-char="${id}" data-e="open" data-m="smile" data-p="" data-g=""
+      return `<div class="ci rig rig2 ${cls || ""}" data-char="${id}" data-e="open" data-m="smile" data-p="" data-g="" aria-hidden="true"
         style="aspect-ratio:${BOX_W}/${BOX_H}"><div class="rg">${b.body}</div><div class="rg2-gs">${b.gest}</div></div>`;
     },
     html(id, cls) {
@@ -180,9 +181,27 @@
   }
   // поза Б: какой кадр-жест показать. Состояние урока/квеста главнее; в покое — изредка сам по себе (живой), при речи — руками
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const WAVED = {};                                                   // когда этот персонаж последний раз махал «привет»
+  // жест можно показать, только если его картинка уже скачана (иначе персонаж пропал бы); первая просьба — начинает загрузку
+  function ready(el, g) {
+    if (!g) return true;
+    const im = el.querySelector(".rg2-g-" + g); if (!im) return false;
+    if (!im.getAttribute("src") && im.dataset.src) im.src = im.dataset.src;
+    return im.complete && im.naturalWidth > 0;
+  }
   function gesture2(el, s, now) {
+    const g = gesture2raw(el, s, now);
+    return ready(el, g) ? g : "";
+  }
+  function gesture2raw(el, s, now) {
     const c = el.classList, up = el.parentElement, act = (n) => c.contains("ci-" + n) || !!(up && up.closest(".act-" + n));
-    if (!el._born) { el._born = now; el._g = { g: "wave", until: now + 1500 }; }   // появился — машет «привет»
+    const id = el.dataset.char, lip = c.contains("lip-on");
+    const talkingNow = lip || c.contains("talking") || !!(up && up.closest(".talking, .act-talk"));
+    if (!el._born) {                                                  // появился — машет «привет», но не на каждом задании урока / кадре сцены
+      el._born = now;
+      if (!talkingNow && now - (WAVED[id] || -1e9) > 60000) { WAVED[id] = now; el._g = { g: "wave", until: now + 1500 }; }
+    }
+    if (c.contains("ci-listen")) return "";                           // слушает — без «думает» (рука у подбородка выглядит странно)
     let want = "";
     if (s.p === "cheer") want = act("thumb") ? "thumb" : (el._cheer || (el._cheer = pick(["cheer", "thumb", "clap"])));
     else { el._cheer = null;
@@ -196,7 +215,9 @@
     if (G && now < G.until) return G.g;                                   // идёт короткий жест
     if (G && G.g) { el._g = { g: "", until: now + (s.p === "talk" ? 1400 + Math.random() * 1600 : 6000 + Math.random() * 7000) }; return ""; }
     if (!G) { el._g = { g: "", until: now + 5000 + Math.random() * 5000 }; return ""; }
-    // пауза кончилась: говорит — жест рукой ненадолго; молчит — изредка «думает» / «класс» / хлопает
+    // пауза кончилась: говорит — жест рукой ненадолго (не под настоящую озвучку: на кадре-жесте рот не двигается);
+    // молчит — изредка «думает» / «класс» / пожимает плечами
+    if (s.p === "talk" && lip) { el._g = { g: "", until: now + 600 }; return ""; }
     if (s.p === "talk") el._g = { g: pick(["point", "shrug", "point"]), until: now + 1100 };
     else el._g = { g: pick(["think", "think", "thumb", "shrug"]), until: now + 1700 };
     return el._g.g;
@@ -204,6 +225,8 @@
   setInterval(tick, 70);
   // заранее скачать части Давида и Цили (по 9 маленьких картинок), когда приложение уже открылось
   // (старый риг выключен по умолчанию — его части не качаем) поза Б: основа, заплатки и жесты — заранее, когда приложение открылось
-  setTimeout(() => Object.keys(RIGS2).forEach(id => ["base", "c_eyeL", "c_eyeR", "c_mouth"].concat(GEST.map(g => "g_" + g))
-    .forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; })), 2500);
+  // (жесты — по требованию, см. ready). Выключена поза Б (hirbis_rig2 = 0) — ничего не качаем
+  setTimeout(() => { try { if (localStorage.getItem("hirbis_rig2") === "0") return; } catch (e) {}
+    Object.keys(RIGS2).forEach(id => ["base", "c_eyeL", "c_eyeR", "c_mouth", "g_wave", "g_cheer", "g_thumb", "g_oops"]
+      .forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; })); }, 2500);
 })();

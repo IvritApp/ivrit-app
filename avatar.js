@@ -58,14 +58,40 @@
       beard: "none", payot: "none", headwear: "none", kippaColor: 0,   // борода, пейсы, кипа / шляпа / платок — бесплатно
       outer: null, hat: null, glasses: null,        // надетые платные вещи
       owned: [],                                     // купленные платные вещи
-      hero: null                                     // 23.11: готовый герой-картинка ("hero_m3"), выбирается на экране «Выбери героя»
+      hero: null,                                    // 23.11: готовый герой-картинка ("hero_m3"), выбирается на экране «Выбери героя»
+      look: 0                                        // 03.12: образ героя 0–10 (0 — как на выборе героя; assets/chars/looks/<hero>_<k>.webp)
     };
   }
   // 23.11: готовые герои плоского стиля (assets/chars/hero_*). Если герой выбран — svg() везде отдаёт его картинку
   const HERO_RE = /^hero_[mf](10|[1-9])$/;
+  // ОБРАЗЫ (03.12, решение владельца: конструктор = герой + готовые образы; старый SVG-конструктор убран с выбора).
+  // 1–5 — бесплатно (причёски и одежда, лист Codex _var), 6–10 — лист _var2: праздник, спорт, зима, ханукальный свитер, лето.
+  // Свитер (9) — награда ивента «Ханука» (значок badge_hanukkah); 6, 7, 8, 10 — «скоро в магазине» (тестировщику открыты).
+  const LOOK_NAME = ["Как есть", "Образ 1", "Образ 2", "Образ 3", "Образ 4", "Образ 5", "Праздник", "Спорт", "Зима", "Ханука", "Лето"];
+  const LOOK_V = "20261203a";
+  const lookOk = (k) => Number.isInteger(k) && k >= 0 && k <= 10;
+  function lookOpen(k) {
+    if (k <= 5) return true;
+    if (typeof testMode === "function" && testMode()) return true;
+    if (k === 9) {
+      const inv = window.Eco && Eco.me && ((Eco.me() || {}).inv || {}).items;
+      return !!(inv && inv.includes("badge_hanukkah"));
+    }
+    return false;
+  }
+  const lookLock = (k) => k === 9 ? "🕎 Награда Хануки" : "Скоро в магазине";
   function heroHTML(id, opts) {
     const head = opts && opts.view === "head";
     const v = (window.HirbisChars && HirbisChars.V) || "";
+    const look = opts && lookOk(opts.look) ? opts.look : 0;
+    if (look > 0) {                                  // образ — одна картинка; во весь рост дышит (.ci), голова — та же картинка, обрезанная CSS
+      const src = `assets/chars/looks/${id}_${look}.webp?v=${LOOK_V}`;
+      // нет картинки образа (не выложена, нет сети) — обычный герой, а не пустой квадрат
+      const fb = `onerror="this.onerror=null;this.src='assets/chars/${id}_neutral.webp${v ? "?v=" + v : ""}'"`;
+      return `<span class="hb-avatar hero-pic${head ? " hero-head" : ""}${opts && opts.cls ? " " + opts.cls : ""}">${head
+        ? `<img src="${src}" ${fb} alt="" draggable="false" decoding="async">`
+        : `<div class="ci" data-char="${id}" style="aspect-ratio:360/768"><img class="ci-look" src="${src}" ${fb} alt="" draggable="false" decoding="async"></div>`}</span>`;
+    }
     // во весь рост — «живой» (моргает, говорит) через chars.js; голова — один кадр, обрезанный CSS
     const live = !head && typeof window.charImgHTML === "function" ? charImgHTML(id) : "";
     return `<span class="hb-avatar hero-pic${head ? " hero-head" : ""}${opts && opts.cls ? " " + opts.cls : ""}">${live ||
@@ -73,14 +99,16 @@
   }
 
   // ---------- «Выбери своего героя» (23.11, решение владельца: готовые герои вместо конструктора) ----------
-  // pickHero(cfg, onDone): окно поверх экрана; 10 героев своего пола, крупный просмотр выбранного; «Выбрать» → onDone(cfg c hero).
-  // «Собрать своего» — прежний конструктор (openEditor).
+  // pickHero(cfg, onDone): окно поверх экрана; 10 героев своего пола, крупный просмотр выбранного, ряд образов; «Выбрать» → onDone(cfg c hero, look).
+  // 03.12: прежний SVG-конструктор (openEditor) из окна убран (решение владельца), код оставлен.
   function pickHero(cfg, onDone) {
     const base = JSON.parse(JSON.stringify(cfg || defaults("m")));
     const g = base.gender || (typeof profile !== "undefined" && profile && profile.gender) || "m";
     base.gender = g;
     const list = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `hero_${g}${n}`);
     let sel = HERO_RE.test(base.hero || "") && base.hero.startsWith("hero_" + g) ? base.hero : list[0];
+    // уже выбранный образ остаётся, даже если кошелёк ещё не загрузился (иначе «Выбрать» стёр бы заслуженный свитер); замок — только для новых нажатий
+    let look = sel === base.hero && lookOk(base.look) ? base.look : 0;
     const old = document.getElementById("heroPick"); if (old) old.remove();
     const w = document.createElement("div");
     w.id = "heroPick"; w.className = "hp-wrap";
@@ -88,26 +116,41 @@
       <button class="hp-x" id="hpX" type="button" aria-label="Закрыть">✕</button>
       <h2 class="hp-title">Выбери своего героя</h2>
       <div class="hp-big" id="hpBig"></div>
-      <div class="hp-grid">${list.map(id => `<button class="hp-one" type="button" data-id="${id}">${heroHTML(id, { view: "head" })}</button>`).join("")}</div>
+      <div class="hp-sub">Герой</div>
+      <div class="hp-grid">${list.map(id => `<button class="hp-one" type="button" data-id="${id}" aria-label="Герой ${id.slice(6)}">${heroHTML(id, { view: "head" })}</button>`).join("")}</div>
+      <div class="hp-sub">Образ <small id="hpLookName"></small></div>
+      <div class="hp-looks" id="hpLooks"></div>
       <button class="btn blue hp-go" id="hpGo" type="button">Выбрать</button>
-      <button class="hp-own" id="hpOwn" type="button">🎨 Собрать своего в конструкторе</button>
     </div>`;
     document.body.appendChild(w);
     requestAnimationFrame(() => w.classList.add("show"));
+    const looks = () => {   // образы выбранного героя: 0 (как есть) + 1–10; закрытые — с замком и подписью
+      el("hpLooks").innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => {
+        const open = lookOpen(k) || k === look;
+        return `<button class="hp-look${k === look ? " on" : ""}${open ? "" : " locked"}" type="button" data-k="${k}" aria-pressed="${k === look}"${open ? "" : ' aria-disabled="true"'} aria-label="${LOOK_NAME[k]}${open ? "" : " — " + lookLock(k)}">
+          ${heroHTML(sel, { look: k })}${open ? "" : `<i class="hp-lock">🔒</i>`}</button>`;
+      }).join("");
+      el("hpLookName").textContent = "· " + LOOK_NAME[look];
+      el("hpLooks").querySelectorAll(".hp-look").forEach(b => b.onclick = () => {
+        const k = +b.dataset.k;
+        if (!lookOpen(k) && k !== look) { if (typeof showToast === "function") showToast(`${LOOK_NAME[k]}: ${lookLock(k)}`); if (typeof vibrate === "function") vibrate("warning"); return; }
+        look = k; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show();
+      });
+    };
     const show = () => {
-      el("hpBig").innerHTML = heroHTML(sel);
+      el("hpBig").innerHTML = heroHTML(sel, { look });
       const ci = el("hpBig").querySelector(".ci");
       // 30.11 (тестер: «герой двоится»): без смены кадра на «радость» (кадры героев чуть сдвинуты — при смене видно два силуэта), только прыжок
       if (ci) { ci.classList.add("ci-hop"); setTimeout(() => ci.classList.remove("ci-hop"), 1000); }
-      w.querySelectorAll(".hp-one").forEach(b => b.classList.toggle("on", b.dataset.id === sel));
+      w.querySelectorAll(".hp-one").forEach(b => { b.classList.toggle("on", b.dataset.id === sel); b.setAttribute("aria-pressed", String(b.dataset.id === sel)); });
+      looks();
     };
-    w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
+    w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; look = 0; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
     show();
     const close = () => w.remove();
     // ✕ — закрыть без выбора (на главной кнопки «Назад» Telegram нет); Хибри на главной снова оживает
     el("hpX").onclick = () => { close(); if (typeof startHomeBird === "function" && !document.getElementById("home").hidden) startHomeBird(); };
-    el("hpGo").onclick = () => { close(); base.hero = sel; onDone(sanitize(base)); };
-    el("hpOwn").onclick = () => { close(); base.hero = null; openEditor(base, onDone); };
+    el("hpGo").onclick = () => { close(); base.hero = sel; base.look = look; onDone(sanitize(base)); };
   }
 
   // Убрать то, что не подходит полу (например, после «Сменить имя или пол»)
@@ -120,6 +163,7 @@
     });
     if (g === "f") { c.beard = "none"; c.payot = "none"; }
     if (c.hero != null && !(typeof c.hero === "string" && HERO_RE.test(c.hero) && c.hero.startsWith("hero_" + g))) c.hero = null;   // чужого пола — тоже сброс
+    if (!lookOk(c.look) || !c.hero) c.look = 0;
     return c;
   }
 
@@ -419,7 +463,8 @@
   function svg(cfg, opts) {
     // герой-картинка: голова (аватар, друзья, профиль) — всегда; во весь рост — только где просили { hero: true }.
     // Старые SVG-сцены (такси, джойстик, «покажи на себе» у врача — зоны под пропорции SVG) рисуют прежнего героя.
-    if (cfg && typeof cfg.hero === "string" && HERO_RE.test(cfg.hero) && ((opts && opts.view === "head") || (opts && opts.hero))) return heroHTML(cfg.hero, opts);
+    if (cfg && typeof cfg.hero === "string" && HERO_RE.test(cfg.hero) && ((opts && opts.view === "head") || (opts && opts.hero)))
+      return heroHTML(cfg.hero, Object.assign({}, opts, { look: lookOk(cfg.look) ? cfg.look : 0 }));   // замок — только при выборе (pickHero): у друга свой кошелёк
     const c = Object.assign(defaults("m"), cfg || {});
     const pose = (opts && opts.pose) || "stand";
     const skin = SKIN[c.skin] || SKIN[1], hairCol = HAIRC[c.hairColor] || HAIRC[1];

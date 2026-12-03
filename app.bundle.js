@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612031854"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612031943"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -48,13 +48,35 @@ gender: f ? "f" : "m",
 beard: "none", payot: "none", headwear: "none", kippaColor: 0,
 outer: null, hat: null, glasses: null,
 owned: [],
-hero: null
+hero: null,
+look: 0
 };
 }
 const HERO_RE = /^hero_[mf](10|[1-9])$/;
+const LOOK_NAME = ["Как есть", "Образ 1", "Образ 2", "Образ 3", "Образ 4", "Образ 5", "Праздник", "Спорт", "Зима", "Ханука", "Лето"];
+const LOOK_V = "20261203a";
+const lookOk = (k) => Number.isInteger(k) && k >= 0 && k <= 10;
+function lookOpen(k) {
+if (k <= 5) return true;
+if (typeof testMode === "function" && testMode()) return true;
+if (k === 9) {
+const inv = window.Eco && Eco.me && ((Eco.me() || {}).inv || {}).items;
+return !!(inv && inv.includes("badge_hanukkah"));
+}
+return false;
+}
+const lookLock = (k) => k === 9 ? "🕎 Награда Хануки" : "Скоро в магазине";
 function heroHTML(id, opts) {
 const head = opts && opts.view === "head";
 const v = (window.HirbisChars && HirbisChars.V) || "";
+const look = opts && lookOk(opts.look) ? opts.look : 0;
+if (look > 0) {
+const src = `assets/chars/looks/${id}_${look}.webp?v=${LOOK_V}`;
+const fb = `onerror="this.onerror=null;this.src='assets/chars/${id}_neutral.webp${v ? "?v=" + v : ""}'"`;
+return `<span class="hb-avatar hero-pic${head ? " hero-head" : ""}${opts && opts.cls ? " " + opts.cls : ""}">${head
+? `<img src="${src}" ${fb} alt="" draggable="false" decoding="async">`
+: `<div class="ci" data-char="${id}" style="aspect-ratio:360/768"><img class="ci-look" src="${src}" ${fb} alt="" draggable="false" decoding="async"></div>`}</span>`;
+}
 const live = !head && typeof window.charImgHTML === "function" ? charImgHTML(id) : "";
 return `<span class="hb-avatar hero-pic${head ? " hero-head" : ""}${opts && opts.cls ? " " + opts.cls : ""}">${live ||
 `<img src="assets/chars/${id}_neutral.webp${v ? "?v=" + v : ""}" alt="" draggable="false" decoding="async">`}</span>`;
@@ -65,6 +87,7 @@ const g = base.gender || (typeof profile !== "undefined" && profile && profile.g
 base.gender = g;
 const list = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `hero_${g}${n}`);
 let sel = HERO_RE.test(base.hero || "") && base.hero.startsWith("hero_" + g) ? base.hero : list[0];
+let look = sel === base.hero && lookOk(base.look) ? base.look : 0;
 const old = document.getElementById("heroPick"); if (old) old.remove();
 const w = document.createElement("div");
 w.id = "heroPick"; w.className = "hp-wrap";
@@ -72,24 +95,39 @@ w.innerHTML = `<div class="hp-card">
       <button class="hp-x" id="hpX" type="button" aria-label="Закрыть">✕</button>
       <h2 class="hp-title">Выбери своего героя</h2>
       <div class="hp-big" id="hpBig"></div>
-      <div class="hp-grid">${list.map(id => `<button class="hp-one" type="button" data-id="${id}">${heroHTML(id, { view: "head" })}</button>`).join("")}</div>
+      <div class="hp-sub">Герой</div>
+      <div class="hp-grid">${list.map(id => `<button class="hp-one" type="button" data-id="${id}" aria-label="Герой ${id.slice(6)}">${heroHTML(id, { view: "head" })}</button>`).join("")}</div>
+      <div class="hp-sub">Образ <small id="hpLookName"></small></div>
+      <div class="hp-looks" id="hpLooks"></div>
       <button class="btn blue hp-go" id="hpGo" type="button">Выбрать</button>
-      <button class="hp-own" id="hpOwn" type="button">🎨 Собрать своего в конструкторе</button>
     </div>`;
 document.body.appendChild(w);
 requestAnimationFrame(() => w.classList.add("show"));
+const looks = () => {
+el("hpLooks").innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => {
+const open = lookOpen(k) || k === look;
+return `<button class="hp-look${k === look ? " on" : ""}${open ? "" : " locked"}" type="button" data-k="${k}" aria-pressed="${k === look}"${open ? "" : ' aria-disabled="true"'} aria-label="${LOOK_NAME[k]}${open ? "" : " — " + lookLock(k)}">
+          ${heroHTML(sel, { look: k })}${open ? "" : `<i class="hp-lock">🔒</i>`}</button>`;
+}).join("");
+el("hpLookName").textContent = "· " + LOOK_NAME[look];
+el("hpLooks").querySelectorAll(".hp-look").forEach(b => b.onclick = () => {
+const k = +b.dataset.k;
+if (!lookOpen(k) && k !== look) { if (typeof showToast === "function") showToast(`${LOOK_NAME[k]}: ${lookLock(k)}`); if (typeof vibrate === "function") vibrate("warning"); return; }
+look = k; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show();
+});
+};
 const show = () => {
-el("hpBig").innerHTML = heroHTML(sel);
+el("hpBig").innerHTML = heroHTML(sel, { look });
 const ci = el("hpBig").querySelector(".ci");
 if (ci) { ci.classList.add("ci-hop"); setTimeout(() => ci.classList.remove("ci-hop"), 1000); }
-w.querySelectorAll(".hp-one").forEach(b => b.classList.toggle("on", b.dataset.id === sel));
+w.querySelectorAll(".hp-one").forEach(b => { b.classList.toggle("on", b.dataset.id === sel); b.setAttribute("aria-pressed", String(b.dataset.id === sel)); });
+looks();
 };
-w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
+w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; look = 0; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
 show();
 const close = () => w.remove();
 el("hpX").onclick = () => { close(); if (typeof startHomeBird === "function" && !document.getElementById("home").hidden) startHomeBird(); };
-el("hpGo").onclick = () => { close(); base.hero = sel; onDone(sanitize(base)); };
-el("hpOwn").onclick = () => { close(); base.hero = null; openEditor(base, onDone); };
+el("hpGo").onclick = () => { close(); base.hero = sel; base.look = look; onDone(sanitize(base)); };
 }
 const fits = (o, g) => !o.g || o.g === g;
 function sanitize(c) {
@@ -100,6 +138,7 @@ if (!o || !fits(o, g)) c[k] = d[k];
 });
 if (g === "f") { c.beard = "none"; c.payot = "none"; }
 if (c.hero != null && !(typeof c.hero === "string" && HERO_RE.test(c.hero) && c.hero.startsWith("hero_" + g))) c.hero = null;
+if (!lookOk(c.look) || !c.hero) c.look = 0;
 return c;
 }
 function shade(hex, k) {
@@ -372,7 +411,8 @@ return `<rect x="71" y="81" width="25" height="17" rx="7" fill="#23263a"/><rect 
 }
 let UID = 0;
 function svg(cfg, opts) {
-if (cfg && typeof cfg.hero === "string" && HERO_RE.test(cfg.hero) && ((opts && opts.view === "head") || (opts && opts.hero))) return heroHTML(cfg.hero, opts);
+if (cfg && typeof cfg.hero === "string" && HERO_RE.test(cfg.hero) && ((opts && opts.view === "head") || (opts && opts.hero)))
+return heroHTML(cfg.hero, Object.assign({}, opts, { look: lookOk(cfg.look) ? cfg.look : 0 }));
 const c = Object.assign(defaults("m"), cfg || {});
 const pose = (opts && opts.pose) || "stand";
 const skin = SKIN[c.skin] || SKIN[1], hairCol = HAIRC[c.hairColor] || HAIRC[1];
@@ -1617,7 +1657,7 @@ window.playArrivalScene = playArrivalScene;
 /* ===== chars.js ===== */
 try {
 (function () {
-const V = "20261123b";
+const V = "20261203b";
 const A = ["neutral", "talk", "blink", "happy", "oops"], AB = A.concat(["think", "wave", "point", "listen", "surprised"]);
 const HEROES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => "hero_m" + x).concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => "hero_f" + x));
 const CHARS = { david: AB, tzila: AB };
@@ -1761,7 +1801,7 @@ const pl = `left:${X(0)}%;top:${Y(0)}%;width:${Wp(1024)}%`;
 const body = `<div class="rg-g rg-torso rg2-body" style="transform-origin:${X(R.cx)}% ${Y(R.bottom)}%">
       <img class="rg-p" src="${src("base")}" alt="" draggable="false" decoding="async" style="${pl}">
       <div class="rg2-facebox" style="${pl}">${faceSVG(R, src, [0, 0, 1024, 1536])}</div></div>`;
-const gest = GEST.map(g => `<img class="rg2-g rg2-g-${g}" src="${src("g_" + g)}" alt="" draggable="false" decoding="async" style="${pl}">`).join("");
+const gest = GEST.map(g => `<img class="rg2-g rg2-g-${g}" data-src="${src("g_" + g)}" alt="" draggable="false" decoding="async" style="${pl}">`).join("");
 return { body, gest };
 }
 function build(id) {
@@ -1805,7 +1845,7 @@ window.HirbisRig = {
 has, has2,
 html2(id, cls) {
 const b = build2(id);
-return `<div class="ci rig rig2 ${cls || ""}" data-char="${id}" data-e="open" data-m="smile" data-p="" data-g=""
+return `<div class="ci rig rig2 ${cls || ""}" data-char="${id}" data-e="open" data-m="smile" data-p="" data-g="" aria-hidden="true"
         style="aspect-ratio:${BOX_W}/${BOX_H}"><div class="rg">${b.body}</div><div class="rg2-gs">${b.gest}</div></div>`;
 },
 html(id, cls) {
@@ -1853,9 +1893,26 @@ if (el.classList.contains("rig2")) { const g = gesture2(el, s, now); if (d.g !==
 });
 }
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const WAVED = {};
+function ready(el, g) {
+if (!g) return true;
+const im = el.querySelector(".rg2-g-" + g); if (!im) return false;
+if (!im.getAttribute("src") && im.dataset.src) im.src = im.dataset.src;
+return im.complete && im.naturalWidth > 0;
+}
 function gesture2(el, s, now) {
+const g = gesture2raw(el, s, now);
+return ready(el, g) ? g : "";
+}
+function gesture2raw(el, s, now) {
 const c = el.classList, up = el.parentElement, act = (n) => c.contains("ci-" + n) || !!(up && up.closest(".act-" + n));
-if (!el._born) { el._born = now; el._g = { g: "wave", until: now + 1500 }; }
+const id = el.dataset.char, lip = c.contains("lip-on");
+const talkingNow = lip || c.contains("talking") || !!(up && up.closest(".talking, .act-talk"));
+if (!el._born) {
+el._born = now;
+if (!talkingNow && now - (WAVED[id] || -1e9) > 60000) { WAVED[id] = now; el._g = { g: "wave", until: now + 1500 }; }
+}
+if (c.contains("ci-listen")) return "";
 let want = "";
 if (s.p === "cheer") want = act("thumb") ? "thumb" : (el._cheer || (el._cheer = pick(["cheer", "thumb", "clap"])));
 else { el._cheer = null;
@@ -1869,13 +1926,15 @@ const G = el._g;
 if (G && now < G.until) return G.g;
 if (G && G.g) { el._g = { g: "", until: now + (s.p === "talk" ? 1400 + Math.random() * 1600 : 6000 + Math.random() * 7000) }; return ""; }
 if (!G) { el._g = { g: "", until: now + 5000 + Math.random() * 5000 }; return ""; }
+if (s.p === "talk" && lip) { el._g = { g: "", until: now + 600 }; return ""; }
 if (s.p === "talk") el._g = { g: pick(["point", "shrug", "point"]), until: now + 1100 };
 else el._g = { g: pick(["think", "think", "thumb", "shrug"]), until: now + 1700 };
 return el._g.g;
 }
 setInterval(tick, 70);
-setTimeout(() => Object.keys(RIGS2).forEach(id => ["base", "c_eyeL", "c_eyeR", "c_mouth"].concat(GEST.map(g => "g_" + g))
-.forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; })), 2500);
+setTimeout(() => { try { if (localStorage.getItem("hirbis_rig2") === "0") return; } catch (e) {}
+Object.keys(RIGS2).forEach(id => ["base", "c_eyeL", "c_eyeR", "c_mouth", "g_wave", "g_cheer", "g_thumb", "g_oops"]
+.forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; })); }, 2500);
 })();
 } catch (e) { setTimeout(function () { throw e; }); }
 /* ===== store.js ===== */
@@ -13501,7 +13560,7 @@ if (cur) setTimeout(() => cur.scrollIntoView({ behavior: "smooth", block: "cente
 try {
 (function () {
 const API = "https://89-23-99-107.sslip.io/hapi";
-const NOSYNC = ["testmode", "combo", "nolisten_until", "nospeak_until", "sync_ver", "sync_hash", "sync_ok", "sync_me", "sync_want", "adminmode", "allru", "autoplay", "plus", "eco", "eco_mock", "rig_on", "lessonSave", "adm_list", "hk_test"];
+const NOSYNC = ["testmode", "combo", "nolisten_until", "nospeak_until", "sync_ver", "sync_hash", "sync_ok", "sync_me", "sync_want", "adminmode", "allru", "autoplay", "plus", "eco", "eco_mock", "rig_on", "rig2", "lessonSave", "adm_list", "hk_test"];
 const P = "hirbis_";
 const tgApp = window.Telegram && window.Telegram.WebApp;
 const initData = tgApp && tgApp.initData;

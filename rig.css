@@ -87,8 +87,9 @@
 @keyframes rg2Sway { 0%, 100% { rotate: -.5deg; } 50% { rotate: .6deg; } }
 @keyframes rg2Talk { 0%, 100% { rotate: -.5deg; translate: 0 0; } 50% { rotate: .6deg; translate: 0 -.25%; } }
 .rig2 .rg2-gs { position: absolute; inset: 0; pointer-events: none; }
-.rig2 .rg2-g { position: absolute; height: auto; display: block; opacity: 0; transition: opacity .14s ease; pointer-events: none; user-select: none; -webkit-user-drag: none; }
-.rig2 .rg { transition: opacity .14s ease; }
+/* смена мгновенная: при плавной руки на миг «двоятся» (тело и жест видны вместе) */
+.rig2 .rg2-g { position: absolute; height: auto; display: block; opacity: 0; transition: none; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.rig2 .rg { transition: none; }
 .rig2:not([data-g=""]) .rg { opacity: 0; }
 .rig2[data-g="wave"] .rg2-g-wave, .rig2[data-g="point"] .rg2-g-point, .rig2[data-g="thumb"] .rg2-g-thumb, .rig2[data-g="cheer"] .rg2-g-cheer,
 .rig2[data-g="think"] .rg2-g-think, .rig2[data-g="shrug"] .rg2-g-shrug, .rig2[data-g="oops"] .rg2-g-oops, .rig2[data-g="clap"] .rg2-g-clap { opacity: 1; }
@@ -98,4 +99,5 @@
 /* старый риг прятал позы happy/wave и для data-p — у позы Б этим ведают data-g */
 .rig2[data-p="cheer"] .rg, .rig2[data-p="wave"] .rg { opacity: 0; }
 .rig2[data-g=""][data-p="cheer"] .rg, .rig2[data-g=""][data-p="wave"] .rg { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .rig2 .rg2-body { animation: none !important; } }.rig:not(.rg-ready) .rg { opacity: 0 !important; }   /* части ещё грузятся (rig.js ставит rg-ready, когда загрузились все) */
+@media (prefers-reduced-motion: reduce) { .rig2 .rg2-body, .rig2 .rg2-g { animation: none !important; } }
+.ha-rm .rig2 .rg2-body, .ha-rm .rig2 .rg2-g { animation: none !important; }.rig:not(.rg-ready) .rg { opacity: 0 !important; }   /* части ещё грузятся (rig.js ставит rg-ready, когда загрузились все) */
