@@ -504,7 +504,7 @@ function goBack() {
   // 01.12 (тестер): кнопка Telegram посреди урока — сначала «Точно выйти?», как ✕; второе «Назад» — выход
   const exClose = document.getElementById("exClose");
   if (!lessonView.hidden && lesson && step < queue.length && !document.getElementById("exAsk") && exClose && !lesson.review && !lesson.practice) { exClose.click(); return; }
-  ["exAsk", "hOut"].forEach(id => { const w = document.getElementById(id); if (w) w.remove(); });
+  ["exAsk", "hOut", "q2Ask"].forEach(id => { const w = document.getElementById(id); if (w) w.remove(); });
   document.querySelectorAll(".wm-sheet").forEach(w => { w.remove(); if (w._done) w._done(); });   // окно «Какие слова запомнил?»
   // статистика: «Назад» посреди урока/квеста — значит бросил (telemetry.js)
   if (window.track) {

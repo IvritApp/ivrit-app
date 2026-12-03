@@ -31,6 +31,55 @@
   };
   const has = (id) => !!RIGS[id];
 
+  // ---------- ЖИВОЙ ПЕРСОНАЖ В ПОЗЕ Б (03.12, решение владельца: «вариант Б, но живой») ----------
+  // Codex: rig2_<id>_base / _blank / _g_* (Фото от ChatGPT\flat\rig2); подготовка — claude-docs/tools/rig2_prep.ps1 (+ rig_base -Key, rig_face).
+  // Фигура целиком (руки как на рисунке — никакого «манекена»), поверх лица — моргание и рот по звуку (те же SVG, что у рига),
+  // тело дышит и покачивается; жесты — целые кадры той же величины и места (машет, показывает, класс, ура, думает, «ой», плечами, хлопает).
+  // assets/rig2/<id>/: base, g_*, c_eyeL/R, c_mouth (.webp). Координаты — пиксели рисунка 1024×1536.
+  const V2R = "20261203a";
+  const RIGS2 = {
+    tzila: { top: 42, bottom: 1496, cx: 506, lips: "#913425", lid: "#301308",
+      eyes: { L: [465, 196, 31, 21], R: [550, 195, 30, 21] }, mouth: [509, 249, 31, 12] }
+  };
+  const GEST = ["wave", "point", "thumb", "cheer", "think", "shrug", "oops", "clap"];
+  const has2 = (id) => !!RIGS2[id];
+  function faceSVG(R, src, box) {   // лицо поверх рисунка: заплатки кожи, веки, формы рта (box — что показывает svg, в пикселях рисунка)
+    const E = R.eyes, M = R.mouth;
+    const cover = (n, e) => `<image class="rg-cov rg-cov-${n}" href="${src("c_" + n)}" xlink:href="${src("c_" + n)}" x="${e[0] - e[2] - 2}" y="${e[1] - e[3] - 2}" width="${Math.floor(2 * e[2] + 5)}" height="${Math.floor(2 * e[3] + 5)}"/>`;
+    const half = (n, e) => { const x = e[0] - e[2] - 2, y = e[1] - e[3] - 2, w = Math.floor(2 * e[2] + 5), hh = Math.floor(2 * e[3] + 5);
+      return `<svg x="${x}" y="${y}" width="${w}" height="${Math.round(hh * .48)}" viewBox="0 0 ${w} ${Math.round(hh * .48)}" overflow="hidden"><image href="${src("c_" + n)}" xlink:href="${src("c_" + n)}" x="0" y="0" width="${w}" height="${hh}"/></svg>`; };
+    const lids = (dir) => ["L", "R"].map(s => { const e = E[s], x0 = e[0] - e[2] * .78, x1 = e[0] + e[2] * .78, cy = e[1] + e[3] * (dir > 0 ? .1 : .25);
+      return `<path d="M${x0} ${cy} Q${e[0]} ${cy + dir * e[3] * .7} ${x1} ${cy}" fill="none" stroke="${R.lid}" stroke-width="${Math.max(3, e[3] * .2)}" stroke-linecap="round"/>`; }).join("");
+    const mx = M[0], my = M[1], mw = M[2] * 1.5, dark = "#4a1a12", tongue = "#e8817a";
+    const shape = (n, d, inner) => `<g class="rg-m rg-m-${n}">${d}${inner || ""}</g>`;
+    const oval = (w, hh, dy) => `<ellipse cx="${mx}" cy="${my + (dy || 0)}" rx="${w / 2}" ry="${hh / 2}" fill="${dark}"/>`;
+    const mouths =
+      shape("M", `<path d="M${mx - mw * .36} ${my} Q${mx} ${my + mw * .06} ${mx + mw * .36} ${my}" fill="none" stroke="${R.lips}" stroke-width="${Math.max(3, mw * .07)}" stroke-linecap="round"/>`) +
+      shape("E", oval(mw * .62, mw * .2), `<rect x="${mx - mw * .25}" y="${my - mw * .1}" width="${mw * .5}" height="${mw * .07}" rx="${mw * .03}" fill="#fff"/>`) +
+      shape("A", oval(mw * .6, mw * .4, mw * .05), `<ellipse cx="${mx}" cy="${my + mw * .17}" rx="${mw * .2}" ry="${mw * .08}" fill="${tongue}"/>`) +
+      shape("O", oval(mw * .34, mw * .38, mw * .04), `<ellipse cx="${mx}" cy="${my + mw * .15}" rx="${mw * .1}" ry="${mw * .06}" fill="${tongue}"/>`) +
+      shape("laugh", `<path d="M${mx - mw * .38} ${my - mw * .06} Q${mx} ${my - mw * .1} ${mx + mw * .38} ${my - mw * .06} Q${mx + mw * .3} ${my + mw * .42} ${mx} ${my + mw * .42} Q${mx - mw * .3} ${my + mw * .42} ${mx - mw * .38} ${my - mw * .06}Z" fill="${dark}"/>`) +
+      shape("sad", `<path d="M${mx - mw * .3} ${my + mw * .08} Q${mx} ${my - mw * .12} ${mx + mw * .3} ${my + mw * .08}" fill="none" stroke="${R.lips}" stroke-width="${Math.max(3, mw * .07)}" stroke-linecap="round"/>`) +
+      shape("surprised", oval(mw * .22, mw * .28, mw * .03));
+    return `<svg class="rg-face" viewBox="${box.join(" ")}" aria-hidden="true">
+      <g class="rg-eyec">${cover("eyeL", E.L)}${cover("eyeR", E.R)}</g><g class="rg-eyeh">${half("eyeL", E.L)}${half("eyeR", E.R)}</g>
+      <g class="rg-lid rg-lid-closed">${lids(1)}</g><g class="rg-lid rg-lid-happy">${lids(-1)}</g>
+      <g class="rg-mouthc">${cover("mouth", M)}</g>${mouths}</svg>`;
+  }
+  function build2(id) {
+    const R = RIGS2[id], k = FIG_H / (R.bottom - R.top);
+    const X = (u) => ((FIG_CX + (u - R.cx) * k) / BOX_W * 100).toFixed(3);
+    const Y = (v) => ((FIG_TOP + (v - R.top) * k) / BOX_H * 100).toFixed(3);
+    const Wp = (w) => (w * k / BOX_W * 100).toFixed(3);
+    const src = (n) => `assets/rig2/${id}/${n}.webp?v=${V2R}`;
+    const pl = `left:${X(0)}%;top:${Y(0)}%;width:${Wp(1024)}%`;
+    const body = `<div class="rg-g rg-torso rg2-body" style="transform-origin:${X(R.cx)}% ${Y(R.bottom)}%">
+      <img class="rg-p" src="${src("base")}" alt="" draggable="false" decoding="async" style="${pl}">
+      <div class="rg2-facebox" style="${pl}">${faceSVG(R, src, [0, 0, 1024, 1536])}</div></div>`;
+    const gest = GEST.map(g => `<img class="rg2-g rg2-g-${g}" src="${src("g_" + g)}" alt="" draggable="false" decoding="async" style="${pl}">`).join("");
+    return { body, gest };
+  }
+
   function build(id) {
     const R = RIGS[id], k = FIG_H / (R.bottom - R.top);
     const X = (u) => ((FIG_CX + (u - R.cx) * k) / BOX_W * 100).toFixed(3);
@@ -72,7 +121,12 @@
   }
 
   window.HirbisRig = {
-    has,
+    has, has2,
+    html2(id, cls) {
+      const b = build2(id);
+      return `<div class="ci rig rig2 ${cls || ""}" data-char="${id}" data-e="open" data-m="smile" data-p="" data-g=""
+        style="aspect-ratio:${BOX_W}/${BOX_H}"><div class="rg">${b.body}</div><div class="rg2-gs">${b.gest}</div></div>`;
+    },
     html(id, cls) {
       // БОЛЬШИЕ ЖЕСТЫ — целыми рисунками Codex (кадры chars.js того же холста): руки вверх из частей выглядят «сломанными»,
       // поэтому «ура» и «машет» — готовые позы, мягкая смена; всё остальное (дыхание, голова, моргание, рот по звуку) — части
@@ -119,10 +173,35 @@
       if (d.e !== s.e) d.e = s.e;
       if (d.m !== s.m) d.m = s.m;
       if (d.p !== s.p) d.p = s.p;
+      if (el.classList.contains("rig2")) { const g = gesture2(el, s, now); if (d.g !== g) d.g = g; }
     });
+  }
+  // поза Б: какой кадр-жест показать. Состояние урока/квеста главнее; в покое — изредка сам по себе (живой), при речи — руками
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  function gesture2(el, s, now) {
+    const c = el.classList, up = el.parentElement, act = (n) => c.contains("ci-" + n) || !!(up && up.closest(".act-" + n));
+    if (!el._born) { el._born = now; el._g = { g: "wave", until: now + 1500 }; }   // появился — машет «привет»
+    let want = "";
+    if (s.p === "cheer") want = act("thumb") ? "thumb" : (el._cheer || (el._cheer = pick(["cheer", "thumb", "clap"])));
+    else { el._cheer = null;
+      if (s.p === "oops") want = "oops";
+      else if (s.p === "think") want = "think";
+      else if (s.p === "wave") want = "wave";
+      else if (s.p === "point") want = "point";
+      else if (s.p === "surprised") want = "oops"; }
+    if (want) { el._g = null; return want; }
+    const G = el._g;
+    if (G && now < G.until) return G.g;                                   // идёт короткий жест
+    if (G && G.g) { el._g = { g: "", until: now + (s.p === "talk" ? 1400 + Math.random() * 1600 : 6000 + Math.random() * 7000) }; return ""; }
+    if (!G) { el._g = { g: "", until: now + 5000 + Math.random() * 5000 }; return ""; }
+    // пауза кончилась: говорит — жест рукой ненадолго; молчит — изредка «думает» / «класс» / хлопает
+    if (s.p === "talk") el._g = { g: pick(["point", "shrug", "point"]), until: now + 1100 };
+    else el._g = { g: pick(["think", "think", "thumb", "shrug"]), until: now + 1700 };
+    return el._g.g;
   }
   setInterval(tick, 70);
   // заранее скачать части Давида и Цили (по 9 маленьких картинок), когда приложение уже открылось
-  setTimeout(() => Object.keys(RIGS).forEach(id => Object.keys(RIGS[id].part).concat(["c_eyeL", "c_eyeR", "c_mouth"])
-    .forEach(n => { const i = new Image(); i.src = `assets/rig/${id}/${n}.webp?v=${V}`; })), 2500);
+  // (старый риг выключен по умолчанию — его части не качаем) поза Б: основа, заплатки и жесты — заранее, когда приложение открылось
+  setTimeout(() => Object.keys(RIGS2).forEach(id => ["base", "c_eyeL", "c_eyeR", "c_mouth"].concat(GEST.map(g => "g_" + g))
+    .forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; })), 2500);
 })();

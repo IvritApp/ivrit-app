@@ -25,12 +25,16 @@
   const ENABLED = true;
   const has = (id) => ENABLED && !!CHARS[id];
   // живые персонажи (гибрид: части из одного рисунка + целые кадры для «ура» и «машет») — ВКЛЮЧЕНЫ (владелец 27.11);
-  // выключить для сравнения — localStorage hirbis_rig_on = 0 (ключ в NOSYNC)
-  const RIG_ON = () => { try { return localStorage.getItem("hirbis_rig_on") !== "0"; } catch (e) { return true; } };
+  // 03.12 (владелец): риг из частей в покое — «манекен» с отведёнными руками → по умолчанию ВЫКЛ, цельные кадры (поза Б).
+  // Новый живой вариант — на картинках Codex в позе Б (flat\rig2). Включить старый риг для сравнения — localStorage hirbis_rig_on = 1
+  const RIG_ON = () => { try { return localStorage.getItem("hirbis_rig_on") === "1"; } catch (e) { return false; } };
+  // живой персонаж в позе Б (rig.js html2) — включён, где готовы картинки; выключить — localStorage hirbis_rig2 = 0
+  const RIG2_ON = () => { try { return localStorage.getItem("hirbis_rig2") !== "0"; } catch (e) { return true; } };
 
   window.charImgHTML = function (id, cls) {
     if (!has(id)) return "";
     // 27.11: у кого есть части (rig.js: Давид, Циля) — живой персонаж из частей вместо кадров
+    if (window.HirbisRig && HirbisRig.has2 && HirbisRig.has2(id) && RIG2_ON()) return HirbisRig.html2(id, cls);
     if (window.HirbisRig && HirbisRig.has(id) && RIG_ON()) return HirbisRig.html(id, cls);
     const b = CHARS[id].includes("think") ? " ci-b" : "";   // есть лист B (думает, машет…)
     const [w, h] = SIZE[id] || [360, 768];

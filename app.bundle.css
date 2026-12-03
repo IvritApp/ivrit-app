@@ -1242,7 +1242,25 @@ will-change: transform; contain: layout paint; }
 .rig[data-p="cheer"] .rg, .rig[data-p="wave"] .rg { opacity: 0; }
 .rig[data-p="cheer"] .rg-pose-happy, .rig[data-p="wave"] .rg-pose-wave { opacity: 1; }
 .rig[data-p="wave"] .rg-pose-wave { animation: rgPoseWave .5s ease-in-out 3; transform-origin: 50% 100%; }
-@keyframes rgPoseWave { 50% { transform: rotate(1.6deg) translateY(-1%); } }.rig:not(.rg-ready) .rg { opacity: 0 !important; }
+@keyframes rgPoseWave { 50% { transform: rotate(1.6deg) translateY(-1%); } }
+.rig2 .rg2-facebox { position: absolute; pointer-events: none; aspect-ratio: 1024 / 1536; }
+.rig2 .rg2-facebox .rg-face { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rig2 .rg2-body { animation: rgBreath 3.6s ease-in-out infinite, rg2Sway 6.4s ease-in-out infinite; }
+.rig2[data-p="talk"] .rg2-body { animation: rgBreath 3.6s ease-in-out infinite, rg2Talk .8s ease-in-out infinite; }
+@keyframes rg2Sway { 0%, 100% { rotate: -.5deg; } 50% { rotate: .6deg; } }
+@keyframes rg2Talk { 0%, 100% { rotate: -.5deg; translate: 0 0; } 50% { rotate: .6deg; translate: 0 -.25%; } }
+.rig2 .rg2-gs { position: absolute; inset: 0; pointer-events: none; }
+.rig2 .rg2-g { position: absolute; height: auto; display: block; opacity: 0; transition: opacity .14s ease; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.rig2 .rg { transition: opacity .14s ease; }
+.rig2:not([data-g=""]) .rg { opacity: 0; }
+.rig2[data-g="wave"] .rg2-g-wave, .rig2[data-g="point"] .rg2-g-point, .rig2[data-g="thumb"] .rg2-g-thumb, .rig2[data-g="cheer"] .rg2-g-cheer,
+.rig2[data-g="think"] .rg2-g-think, .rig2[data-g="shrug"] .rg2-g-shrug, .rig2[data-g="oops"] .rg2-g-oops, .rig2[data-g="clap"] .rg2-g-clap { opacity: 1; }
+.rig2[data-g="wave"] .rg2-g-wave { animation: rgPoseWave .5s ease-in-out 3; transform-origin: 50% 100%; }
+.rig2[data-g="clap"] .rg2-g-clap { animation: rg2Clap .32s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes rg2Clap { 50% { transform: translateY(-.6%) scale(1.006); } }
+.rig2[data-p="cheer"] .rg, .rig2[data-p="wave"] .rg { opacity: 0; }
+.rig2[data-g=""][data-p="cheer"] .rg, .rig2[data-g=""][data-p="wave"] .rg { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .rig2 .rg2-body { animation: none !important; } }.rig:not(.rg-ready) .rg { opacity: 0 !important; }
 /* ===== scene.css ===== */
 .hs-root {
 position: fixed; inset: 0; z-index: 1000;

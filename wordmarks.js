@@ -104,6 +104,8 @@
     return new Promise(res => {
       if (!l || String(l.id).startsWith("exam-") || !lessonWords(l).length) return res();
       if (typeof lessonView !== "undefined" && lessonView.hidden) return res();   // уже ушли из урока («Назад» во время праздника)
+      if (typeof lesson !== "undefined" && lesson !== l) return res();          // уже идёт ДРУГОЙ урок — окно прошлой части не показываем (тестер 02.12)
+      const inline0 = document.getElementById("wmBox"); if (inline0) inline0.hidden = true;   // вопрос — один раз, в окне (не дублировать в итоге)
       const w = document.createElement("div");
       w.className = "wm-sheet";
       w.innerHTML = `<div class="wm-sheet-card"><div class="wm" id="wmSheetBox"></div><button class="btn blue" id="wmSheetOk">Готово</button></div>`;
@@ -113,8 +115,6 @@
       requestAnimationFrame(() => w.classList.add("show"));
       w.querySelector("#wmSheetOk").onclick = () => {
         w.classList.remove("show"); setTimeout(() => w.remove(), 250);
-        const inline = document.getElementById("wmBox");             // блок в итоге — показать выбранное
-        if (inline && !inline.hidden) finishBox(l, inline);
         // все слова урока уже «Запомнил» — оставшиеся части не нужны, урок засчитан
         if (window.partsSkipIfKnown && partsSkipIfKnown(l)) {
           if (typeof showToast === "function") showToast("Все слова урока запомнены — урок пройден! 🎉");

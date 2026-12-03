@@ -50,7 +50,7 @@
     try { if (typeof ttsPlayer !== "undefined" && ttsPlayer) ttsPlayer.pause(); } catch (e) {}
     try { if ("speechSynthesis" in window) speechSynthesis.cancel(); } catch (e) {}
   }
-  const leave = () => { hush(); token++; if (ro) ro.disconnect(); if (mo) mo.disconnect(); showPath(); };
+  const leave = () => { hush(); token++; if (ro) ro.disconnect(); if (mo) mo.disconnect(); const a = document.getElementById("q2Ask"); if (a) a.remove(); showPath(); };
   const he = (x) => g(x.he), tr = (x) => g(x.tr || "");
   const pic = (id) => `${Q.img}${id}.webp`;
   const micOK = () => typeof canSpeakNow === "function" && canSpeakNow();
@@ -234,6 +234,7 @@
       <button class="btn blue tip-go" type="button" id="q2Stay">Остаться</button>
       <button class="btn ghost" type="button" id="q2Leave" style="margin-top:8px;width:100%">Выйти</button></div>`;
     document.body.appendChild(w);
+    w.classList.add("show");                                          // .tip-wrap без .show прозрачный — и ловит нажатия (тестер 02.12)
     w.querySelector("#q2Stay").onclick = () => w.remove();
     w.querySelector("#q2Leave").onclick = exitNow;
     return true;
@@ -647,9 +648,11 @@
   let loadSeq = 0;
   function loadQuest2(id) {
     const my = ++loadSeq;
+    const shown = () => { const s = document.querySelector("body > section:not([hidden])"); return s ? s.id : ""; };
+    const from = shown();
     fetch(`content/${COURSE_LANG}/quests2/${id}.json`).then(r => r.json()).then(d => {
-      // медленная сеть: пока грузилось, игрок открыл урок или ушёл на главную — квест поверх не открываем
-      if (my !== loadSeq || !document.getElementById("lesson").hidden || !document.getElementById("home").hidden) return;
+      // медленная сеть: пока грузилось, игрок ушёл на другой экран (урок, главная) — квест поверх не открываем
+      if (my !== loadSeq || shown() !== from) return;
       qFile = id; Q = d; k = 0; placed = []; points = 0; mistakes = 0; voiceMiss = 0; curWho = ""; asked = new Set(); receiptExtra = null; receiptLines = null;
       quest = { id: "q-" + id, _ended: false };                       // общая переменная из quest.js — для «Назад» и статистики (app.js)
       shell();
