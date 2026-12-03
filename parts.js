@@ -125,15 +125,15 @@
         data.newCount = n;
       }
       else if (k >= 3) data.exercises = buildExercises(data, k - 2);
-      // 23.11 (отзыв тестера): в части 3 (задания из файла) тоже не гоняем слова «Запомнил» — если заданий останется хоть 4
+      // 23.11 (отзыв тестера): в части 3 (задания из файла) тоже не гоняем слова «Запомнил» — если останется хоть 2 задания со словами
       if (k === 2) {
         const keep = data.exercises.filter(e => e.word == null || !isKnown(data.words[e.word]));
-        if (keep.filter(e => e.word != null).length >= 4) data.exercises = keep;
+        if (keep.filter(e => e.word != null).length >= 2) data.exercises = keep;   // 03.12 (мама-тестер: «отмечаю „запомнила“, а он всё равно даёт») — было ≥4
       }
       // слова «🔁 Повторить» из прошлых уроков переезжают сюда: до 3 штук, по заданию на каждое (вперемешку)
       if (window.WordMarks && WordMarks.repeatFor) {
         WordMarks.repeatFor(data.words, 3).forEach((v, j) => {
-          data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _rep: true });
+          data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _rep: true, _from: v.from });
           // в знакомстве (части 1–2) пара «карточка → задание» не рвётся: ставим перед «найди пары» в конце
           const mp = data.exercises.findIndex(e => e.type === "match_pairs");
           const at = k <= 1 ? (mp >= 0 ? mp : data.exercises.length) : Math.min(data.exercises.length, 1 + j * 3);
@@ -163,17 +163,20 @@
       // 23.11: с 4-й части — 2 слова из ПРОШЛЫХ пройденных уроков (чтобы старое не забывалось)
       if (k >= 3) extras.push(cut(oldLessonWords(id, 2, data.words)).then(list => {
         list.forEach((v, j) => {
-          data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true });
+          data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true, _from: v._from });
           data.exercises.splice(Math.min(data.exercises.length, 2 + j * 4), 0, { type: j % 2 ? "choose_hebrew" : "listen", word: data.words.length - 1 });
         });
       }));
       // 01.12 (владелец): слова «Запомнил» отдельно больше не спрашиваем, но они ЖИВУТ В ПРЕДЛОЖЕНИЯХ —
       // с 3-й части 1–2 «Собери фразу» из пройденных уроков, где есть запомненное слово
-      if (k >= 2) extras.push(cut(knownPhrases(id, k === 2 ? 1 : 2, data.phrases)).then(list => {
+      // 03.12 (мама-тестер: «больше коротких предложений из выученных слов»): часть 1–2 — 1 фраза, часть 3 — 2, дальше — 3
+      extras.push(cut(knownPhrases(id, k <= 1 ? 1 : k === 2 ? 2 : 3, data.phrases)).then(list => {
         data.phrases = data.phrases || [];
         list.forEach((p, j) => {
-          data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true });
-          const at = Math.min(data.exercises.length, Math.round(data.exercises.length * (j + 1) / (list.length + 1)));
+          data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true, _from: p._from });
+          // в знакомстве (части 1–2) — перед «найди пары», чтобы не разорвать пару «карточка → задание»
+          const mp = data.exercises.findIndex(e => e.type === "match_pairs");
+          const at = k <= 1 ? (mp >= 0 ? mp : data.exercises.length) : Math.min(data.exercises.length, Math.round(data.exercises.length * (j + 1) / (list.length + 1)));
           data.exercises.splice(at, 0, { type: "build_phrase", phrase: data.phrases.length - 1 });
         });
       }));
@@ -191,7 +194,7 @@
       for (const l of ls) {
         if (!l || out.length >= n) continue;
         const pool = shuf(l.words.slice(0, l.newCount || l.words.length)).filter(w => !isKnown(w) && !/\{[mf]:/.test(w.ru || "") && !seenRu.has(w.ru));
-        if (pool.length) { out.push(pool[0]); seenRu.add(pool[0].ru); }
+        if (pool.length) { out.push(Object.assign({}, pool[0], { _from: g(l.title || "") })); seenRu.add(pool[0].ru); }
       }
       return out;
     });
@@ -202,20 +205,25 @@
   function knownPhrases(cur, n, curPhrases) {
     const marks = store.get("wordMarks", {});
     const known = Object.keys(marks).filter(k => marks[k] === "k");
-    if (!known.length) return Promise.resolve([]);
     const one = new Set(known.filter(k => !k.includes(" "))), many = known.filter(k => k.includes(" "));
     const clean = (he) => strip(g(he || "")).replace(/[?!.,״"׳']/g, "").replace(/\s+/g, " ").trim();
     const hasKnown = (he) => { const s = clean(he);
       return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); };
     const here = new Set((curPhrases || []).map(p => clean(p.he)));
-    const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)).slice(0, 8);
+    // 03.12 (мама-тестер: «в магазине — мебель, не в тему»): сначала уроки ЭТОГО уровня, потом прошлого, остальное — в конце
+    const lv = (x) => +(String(x).split("-")[1] || 0), L = lv(cur);
+    const near = (x) => lv(x) === L ? 0 : lv(x) === L - 1 ? 1 : 2;
+    const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)).sort((a, b) => near(a) - near(b)).slice(0, 8);
     if (!ids.length) return Promise.resolve([]);
+    const short = (p) => clean(p.he).split(" ").length <= 5;          // короткие предложения — запоминаются лучше
     return Promise.all(ids.map(x => getLesson(x).catch(() => null))).then(ls => {
       const out = [];
-      for (const l of ls) {
-        if (!l || out.length >= n) continue;
-        const p = shuf(l.phrases || []).find(p => p && p.he && !here.has(clean(p.he)) && hasKnown(p.he));
-        if (p) { out.push(p); here.add(clean(p.he)); }
+      // 1-й проход: фраза со словом «Запомнил»; 2-й (03.12, мама: «коротких предложений мало») — любая короткая фраза пройденного урока
+      for (const pass of [1, 2]) for (let i = 0; i < ls.length; i++) {
+        const l = ls[i];
+        if (!l || out.length >= n || (pass === 2 && near(ids[i]) === 2)) continue;
+        const p = shuf(l.phrases || []).find(p => p && p.he && short(p) && !here.has(clean(p.he)) && (pass === 2 || hasKnown(p.he)));
+        if (p) { out.push(Object.assign({}, p, { _from: g(l.title || "") })); here.add(clean(p.he)); }
       }
       return out;
     });

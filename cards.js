@@ -287,6 +287,24 @@
   // Перед первой «Собери фразу» с этой фразой: фраза целиком (звук, транскрипция, перевод) + разбор по словам.
   // Показывается один раз на фразу (store "phrasesSeen"), parts.js вставляет шаг сам.
   const plain = (s) => String(s || "").replace(/[֑-ׇ]/g, "").replace(/[?!.,״"׳']/g, "").trim();
+  // 03.12 (мама-тестер): фраза меняется по роду — показываем обе формы, у каждой человечек; своя форма — подсвечена
+  const pickG = (t, male) => String(t || "").replace(/\{m:([^}]*)\}/g, male ? "$1" : "").replace(/\{f:([^}]*)\}/g, male ? "" : "$1");
+  function genderHTML(p) {
+    const r = p && p._raw;
+    if (!r) return "";
+    const m = { he: pickG(r.he, true), tr: pickG(r.tr, true), ru: pickG(r.ru, true) }, f = { he: pickG(r.he, false), tr: pickG(r.tr, false), ru: pickG(r.ru, false) };
+    if (m.he === f.he) return "";                                     // иврит одинаковый — меняется только перевод, обе формы не нужны
+    const me = profile && profile.gender === "f" ? "f" : "m";
+    const esc = (s) => String(s).replace(/"/g, "&quot;");
+    // «ты» (אַתָּה / אַתְּ, לְךָ, שֶׁלְּךָ, повелительное / будущее 2-го лица на ת…) — форма зависит от того, К КОМУ обращаются; иначе — кто говорит
+    const fPart = (String(r.he).match(/\{f:([^}]*)\}/g) || []).join(" ").replace(/[֑-ׇ]/g, "");
+    const toYou = p.to === "you" || /אַתָּה|אַתְּ|אתה/.test(r.he) || /(^|[\s{:])(את|לך|שלך|ממך|אותך|עלייך|עליך)(?=[\s}?!.,]|$)/.test(fPart) || /(^|[\s{:])ת\S+י(?=[\s}?!.,]|$)/.test(fPart);
+    const who = (k) => toYou ? (k === "m" ? "Парню" : "Девушке") : (k === "m" ? "Говорит парень" : "Говорит девушка");
+    const one = (x, k) => `<button type="button" class="cd-gf${k === me ? " me" : ""}" data-he="${esc(x.he)}">
+        <span class="cd-gf-who">${k === "m" ? "🙋‍♂️" : "🙋‍♀️"}<small>${who(k)}${k === me ? (toYou ? " · тебе" : " · ты") : ""}</small></span>
+        <b dir="rtl">${x.he}</b><span class="tr">${x.tr || ""}</span><span class="cd-gf-ru">${x.ru}</span></button>`;
+    return `<div class="cd-gfs">${one(m, "m")}${one(f, "f")}</div>`;
+  }
   window.showPhraseCard = function (ex) {
     const p = (lesson.phrases || [])[ex.phrase];
     if (!p) { goNext(); return; }
@@ -317,6 +335,7 @@
           <div class="cd-ph-ru">${p.ru}</div>
           <button class="cd-say cd-pair-say" id="cd-say" aria-label="Послушать ещё раз">${SPK}</button>
         </div>
+        ${genderHTML(p)}
         ${parts.some(x => x.ru) ? `<div class="cd-ph-words" dir="rtl">${parts.map(x => `<span class="cd-ph-w"><b>${x.tok.replace(/[?!.,]/g, "")}</b><small dir="ltr">${x.ru || "…"}</small></span>`).join("")}</div>
         <div class="cd-pair-tip">Иврит читаем справа налево ← первое слово справа</div>` : `<div class="cd-pair-tip">Послушай и повтори вслух 🗣️</div>`}
         <div class="cd-btns" id="cd-btns"><button class="btn blue" id="cd-go">Понятно, дальше</button></div>
@@ -324,6 +343,7 @@
     const sayIt = () => { speak(p.he, { audio: p.audio }); const b = document.getElementById("cd-say"); if (b) { b.classList.remove("ping"); void b.offsetWidth; b.classList.add("ping"); } };
     document.getElementById("cd-say").onclick = sayIt;
     document.getElementById("cd-pair").onclick = (e) => { if (!e.target.closest("#cd-say")) sayIt(); };
+    document.querySelectorAll(".cd-gf").forEach(b => b.onclick = () => speak(b.dataset.he));
     setTimeout(sayIt, 350);
     document.getElementById("cd-go").onclick = function () {
       if (this.disabled) return; this.disabled = true;

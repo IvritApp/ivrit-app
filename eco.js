@@ -45,8 +45,18 @@
     { id: "nick_coupon", kind: "nick_coupon", name: "Купон «редкий ник»", ic: "🏷", price: { gems: 300 } },
     { id: "nick_slot", kind: "nick_slot", name: "Ещё одно место под ник", ic: "➕", price: { gems: 100 } },
     { id: "freeze", kind: "freeze", name: "Заморозка серии", ic: "❄️", price: { bur: 150 } },
-    { id: "hearts", kind: "hearts", name: "Полные сердечки", ic: "❤️", price: { bur: 300 } }
+    { id: "hearts", kind: "hearts", name: "Полные сердечки", ic: "❤️", price: { bur: 300 } },
+    // 03.12 (ekonomika.md «ОБРАЗЫ ГЕРОЯ» v2): образ героя — за 🥐 (price) или сразу за 💎 (alt); подходит любому герою.
+    // Свитер (9) — только награда Хануки. Легендарные (позже) — только за 🥐 и с условием (need с сервера).
+    { id: "look_7", kind: "look", look: 7, name: "Спорт", ic: "🏃", price: { bur: 1200 }, alt: { gems: 40 } },
+    { id: "look_10", kind: "look", look: 10, name: "Лето", ic: "🏖", price: { bur: 1200 }, alt: { gems: 40 } },
+    { id: "look_6", kind: "look", look: 6, name: "Праздник", ic: "🎉", price: { bur: 3000 }, alt: { gems: 100 }, rare: true },
+    { id: "look_8", kind: "look", look: 8, name: "Зима", ic: "❄️", price: { bur: 3000 }, alt: { gems: 100 }, rare: true },
+    { id: "look_9", kind: "look", look: 9, name: "Ханукальный свитер", ic: "🕎", price: { bur: 0 }, event: "hanukkah" },
+    // ускоритель: 7 дней 🥐 за учёбу ×2 (срок складывается, не больше 28 дней вперёд)
+    { id: "double_bur", kind: "boost", name: "Двойные бурекасы", ic: "⚡", price: { gems: 60 } }
   ];
+  const BOOST_DAY = 864e5, BOOST_DAYS = 7, BOOST_MAX = 28;
   CAT.forEach(x => { if (["frame", "color", "badge"].includes(x.kind)) x.rare = (x.price.gems || 0) > 80; });
   const PACKS = [{ id: "g100", stars: 50, gems: 100 }, { id: "g350", stars: 150, gems: 350 }, { id: "g1000", stars: 400, gems: 1000 }];
   const BY_ID = Object.fromEntries(CAT.map(x => [x.id, x]));
@@ -60,19 +70,24 @@
     if (c && typeof c === "object" && !Array.isArray(c) && Object.keys(c).length) {
       items = Object.entries(c).filter(([id, v]) => v && typeof v === "object" && /^[a-z0-9_]{1,32}$/.test(id) && !HIDDEN.includes(id)).map(([id, v]) => {
         const base = BY_ID[id] || {};
-        const kind = v.slot || (v.kind === "chest" ? "chest" : base.kind || id);
+        const kind = v.slot || (v.kind === "chest" ? "chest" : v.kind === "look" || v.kind === "boost" ? v.kind : base.kind || id);
         const price = v.cur && v.price != null ? { [v.cur === "gems" ? "gems" : "bur"]: +v.price } : base.price || {};
-        const rare = ["frame", "color", "badge"].includes(kind) && (price.gems || 0) > 80;
-        return Object.assign({}, base, { id, kind, price, rare, name: base.name || String(v.name || id), ic: base.ic || v.icon, event: base.event || (v.event ? String(v.event) : undefined),
+        const rare = ["frame", "color", "badge"].includes(kind) ? (price.gems || 0) > 80 : !!(base.rare || v.tier === "epic" || v.tier === "legendary");
+        const lk = kind === "look" ? (base.look || +(/^look_(\d{1,2})$/.exec(id) || [])[1] || 0) : undefined;
+        if (kind === "look" && !(lk >= 1 && lk <= 10)) return null;            // образа с таким номером в приложении нет
+        return Object.assign({}, base, { id, kind, price, rare, name: base.name || String(v.name || id).replace(/^Образ «(.+)»$/, "$1"), ic: base.ic || v.icon, event: base.event || (v.event ? String(v.event) : undefined),
+          look: lk, alt: v.gems != null ? { gems: +v.gems } : (v.kind ? undefined : base.alt),
+          need: v.need && typeof v.need === "object" ? v.need : undefined,
           gives: base.gives || (kind === "chest" ? (/big/.test(id) ? "big" : "chest") : undefined) });
-      });
+      }).filter(Boolean);
     }
     if (pk && typeof pk === "object" && !Array.isArray(pk) && Object.keys(pk).length)
       packs = Object.entries(pk).map(([id, v]) => ({ id, stars: +v.stars, gems: +v.gems })).sort((a, b) => a.stars - b.stars);
     return { items, packs };
   }
   const itemById = (id) => catalog().items.find(x => x.id === id) || BY_ID[id];
-  const priceText = (p) => p.gems != null ? `${p.gems} 💎` : p.bur != null ? `${p.bur} 🥐` : "";
+  const num = (n) => (+n || 0).toLocaleString("ru-RU");
+  const priceText = (p) => p.gems != null ? `${num(p.gems)} 💎` : p.bur != null ? `${num(p.bur)} 🥐` : "";
 
   // ---------- СОСТОЯНИЕ ----------
   function me() { return store.get("eco", null); }
@@ -85,6 +100,9 @@
       inv: { items: (m.inv && Array.isArray(m.inv.items)) ? m.inv.items.map(String) : [], equip: (m.inv && m.inv.equip) || {} },
       nick_coupons: Math.max(0, +m.nick_coupons || 0),
       daily_ready: !!m.daily_ready, catalog: m.catalog || (old && old.catalog) || null, packs: m.packs || (old && old.packs) || null,
+      boost_until: Math.max(0, +m.boost_until || 0),
+      exchange: m.exchange && typeof m.exchange === "object" ? { bur: +m.exchange.bur || 1000, gems: +m.exchange.gems || 10, week: +m.exchange.week || 20,
+        left: Math.max(0, +m.exchange.left || 0), wait: Math.max(0, +m.exchange.wait || 0) } : null,
       cost: (m.minigame_cost && +m.minigame_cost.wheel) || (old && old.cost) || MINIGAME_PRICE, t: Date.now()
     };
     // пустая строка = «не надето»
@@ -140,8 +158,9 @@
     if (r.error) return { error: r.error };
     return { ok: true };
   }
-  async function buy(item) {
-    const r = await call("/buy", { item });
+  // pay: "gems" — образ сразу за 💎 (вторая цена), иначе основная цена товара
+  async function buy(item, pay) {
+    const r = await call("/buy", pay === "gems" ? { item, pay } : { item });
     if (!r.error && r.apply && r.apply.type) applyPerk(r.apply.type);
     return r;
   }
@@ -273,24 +292,30 @@
     ({ chests: tabChests, skins: tabSkins, nicks: tabNicks, useful: tabUseful, gems: tabGems })[tab](body);
   }
   // кнопка покупки: первое нажатие — «Точно?», второе — купить
-  function buyBtn(it, label) {
-    const can = it.price.gems != null ? gems() >= it.price.gems : bur() >= (it.price.bur || 0);
-    return `<button class="sh-buy${can ? "" : " poor"}" data-buy="${esc(it.id)}">${label || priceText(it.price)}</button>`;
+  // pay "gems" — кнопка второй цены образа (alt)
+  const payPrice = (it, pay) => pay === "gems" && it.alt ? it.alt : it.price;
+  function buyBtn(it, label, pay) {
+    const p = payPrice(it, pay), can = p.gems != null ? gems() >= p.gems : bur() >= (p.bur || 0);
+    return `<button class="sh-buy${can ? "" : " poor"}${pay === "gems" ? " alt" : ""}" data-buy="${esc(it.id)}"${pay === "gems" ? ' data-pay="gems"' : ""}>${label || priceText(p)}</button>`;
+  }
+  // покупка по кнопке: первое нажатие — «Купить за …?», второе — купить. done(r) — после удачной покупки (иначе перерисовать магазин)
+  async function buyTap(b, done) {
+    const it = catalog().items.find(x => x.id === b.dataset.buy); if (!it) return;
+    const pay = b.dataset.pay || "", p = payPrice(it, pay), short = p.gems != null ? p.gems - gems() : (p.bur || 0) - bur();
+    if (short > 0) { needSheet(p.gems != null ? "gems" : "bur", short); return; }
+    if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = `Купить за ${priceText(p)}?`; vibrate("light"); return; }
+    b.disabled = true; b.textContent = "…";
+    const r = await buy(it.id, pay);
+    const back = done || (() => renderShop());
+    if (r.error === "not_enough") { back(r); needSheet(r.cur === "gems" ? "gems" : "bur", +r.need || 1); return; }
+    if (r.error) { showToast(r.error); vibrate("error"); back(r); return; }
+    vibrate("success"); playSound("right");
+    toast(it.kind === "chest" ? "🎁 Сундук в очереди!" : it.kind === "look" ? `✅ Образ «${it.name}» твой!` : it.kind === "boost" ? "⚡ Двойные бурекасы включены!" : `✅ ${it.name}`);
+    if (it.kind === "look" && window.HAnim) HAnim.confetti({ size: "big" });
+    back(r);
   }
   function bindBuy(body) {
-    body.querySelectorAll("[data-buy]").forEach(b => b.onclick = async () => {
-      const it = catalog().items.find(x => x.id === b.dataset.buy); if (!it) return;
-      const p = it.price, short = p.gems != null ? p.gems - gems() : (p.bur || 0) - bur();
-      if (short > 0) { needSheet(p.gems != null ? "gems" : "bur", short); return; }
-      if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = `Купить за ${priceText(p)}?`; vibrate("light"); return; }
-      b.disabled = true; b.textContent = "…";
-      const r = await buy(it.id);
-      if (r.error === "not_enough") { renderShop(); needSheet(r.cur === "gems" ? "gems" : "bur", +r.need || 1); return; }
-      if (r.error) { showToast(r.error); vibrate("error"); renderShop(); return; }
-      vibrate("success"); playSound("right");
-      toast(it.kind === "chest" ? "🎁 Сундук в очереди!" : `✅ ${it.name}`);
-      renderShop();
-    });
+    body.querySelectorAll("[data-buy]").forEach(b => b.onclick = () => buyTap(b));
   }
 
   function msToMskMidnight() {
@@ -339,6 +364,18 @@
     try { if (window.HirbisAvatar && typeof myAvatar === "function") svg = HirbisAvatar.svg(myAvatar(), { view: "head" }); } catch (e) {}
     return `<span class="sk-ava${frame ? " sk-f-" + frame : ""}" style="width:${size}px;height:${size}px">${svg}</span>`;
   }
+  // ---------- образы героя (profile.avatar — app.js; картинки — avatar.js heroHTML) ----------
+  const myHero = () => { try { const a = typeof myAvatar === "function" ? myAvatar() : null; return a && a.hero ? a : null; } catch (e) { return null; } };
+  const hasLook = (it) => { const l = (((me() || {}).inv || {}).items) || []; return l.includes(it.id) || (it.look === 9 && l.includes("badge_hanukkah")); };
+  const needText = (n) => n.streak ? `Нужна серия ${+n.streak} дней 🔥` : n.done ? (/^exam-/.test(n.done) ? "Сначала сдай экзамен главы 🎓" : "Сначала пройди нужный урок") : "";
+  function wearLook(k) {
+    const a = myHero();
+    if (!a || typeof profile === "undefined" || !profile) { showToast("Сначала выбери героя: на главной «Мой герой»"); return false; }
+    a.look = k; profile.avatar = a; store.set("profile", profile);
+    if (typeof updateHeroCard === "function") updateHeroCard();
+    if (k) toast("✅ Образ надет!");
+    return true;
+  }
   function tabSkins(body) {
     const m = me() || { inv: { items: [], equip: {} } }, inv = m.inv || { items: [], equip: {} }, eq = inv.equip || {};
     const items = catalog().items, name = (typeof profile !== "undefined" && profile && profile.name) || "Ты";
@@ -352,10 +389,25 @@
     };
     const group = (kind, title) => { const l = items.filter(x => x.kind === kind && (!x.event || owned(x.id))); return l.length ? `<div class="sh-h">${title}</div><div class="sk-grid">${l.map(tile).join("")}</div>` : ""; };
     const badge = eq.badge && BY_ID[eq.badge] ? BY_ID[eq.badge].ic : "";
+    // образы героя: превью — твой герой в этом образе; купить за 🥐 или сразу за 💎; купленный — «Надеть»
+    const hero = myHero();
+    const lookTile = (it) => {
+      const have = hasLook(it), on = have && hero && hero.look === it.look;
+      let prev = `<span class="sk-bigb">${it.ic || "🧥"}</span>`;
+      try { if (hero && window.HirbisAvatar) prev = HirbisAvatar.svg(Object.assign({}, hero, { look: it.look }), { hero: true }); } catch (e) {}
+      const btns = have ? `<button class="sh-buy ${on ? "poor" : "go"}" data-look="${on ? 0 : it.look}">${on ? "Снять" : "Надеть"}</button>`
+        : it.need ? `${buyBtn(it)}<small class="sk-need">${esc(needText(it.need))}</small>` : buyBtn(it) + (it.alt ? buyBtn(it, null, "gems") : "");
+      return `<div class="sk-tile sk-lk${on ? " on" : ""}${it.rare ? " rare" : ""}">${it.rare ? `<i class="sk-rare">редкий</i>` : it.event ? `<i class="sk-rare">ивент</i>` : ""}
+        <div class="sk-prev sk-lkp">${prev}</div><div class="sk-n">${esc(it.name)}</div>${btns}</div>`;
+    };
+    const lookList = items.filter(x => x.kind === "look" && (!x.event || hasLook(x)));
     body.innerHTML = `
       <div class="sk-me">${myHead(76, eq.frame)}<div><span class="sk-name${eq.color ? " sk-c-" + esc(eq.color) : ""}">${esc(name)}</span>${badge ? ` <span class="sk-badge">${badge}</span>` : ""}<small>Так тебя видят друзья</small></div></div>
+      ${lookList.length ? `<div class="sh-h">🧥 Образы героя</div><div class="sk-grid">${lookList.map(lookTile).join("")}</div>
+        <div class="sh-note">Образ подходит любому твоему герою. За 🥐 — копишь уроками, за 💎 — сразу.</div>` : ""}
       ${group("frame", "🖼 Рамки")}${group("color", "🎨 Цвет ника")}${group("badge", "🏅 Значок у ника")}
       <div class="sh-note">Скины покупаются за 💎 или выпадают из сундуков.</div>`;
+    body.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { if (wearLook(+b.dataset.look)) { vibrate("light"); renderShop(); } });
     body.querySelectorAll("[data-eq]").forEach(b => b.onclick = async () => {
       const on = (eq[b.dataset.eq] === b.dataset.id);
       b.disabled = true;
@@ -381,12 +433,29 @@
     const items = catalog().items, it = (id) => items.find(x => x.id === id);
     const fr = typeof streakInfo === "function" ? (streakInfo() || {}).freezes : null;
     const hn = window.Hearts ? Hearts.n() : null;
-    const f = it("freeze"), h = it("hearts");
+    const f = it("freeze"), h = it("hearts"), bo = it("double_bur");
+    const m = me() || {}, bu = (+m.boost_until || 0) * 1000, act = bu > Date.now(), x = m.exchange;
+    const dt = (ms) => new Date(ms).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+    const maxed = act && bu + BOOST_DAYS * BOOST_DAY > Date.now() + BOOST_MAX * BOOST_DAY;
+    const dn = (n) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? "день" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "дня" : "дней"; };
     body.innerHTML = `
+      ${bo ? `<div class="sh-item big${act ? " sh-on" : ""}"><div class="sh-ic">⚡</div><div class="sh-tx"><b>Двойные бурекасы · 7 дней</b><small>${act ? `Включено до ${dt(bu)} · ` : ""}За учёбу 🥐 в 2 раза больше</small></div>${maxed ? `<span class="sh-buy poor">Максимум</span>` : buyBtn(bo, act ? `+7 дней · ${priceText(bo.price)}` : null)}</div>` : ""}
+      ${x ? `<div class="sh-item big"><div class="sh-ic">🔄</div><div class="sh-tx"><b>Обмен ${num(x.bur)} 🥐 → ${x.gems} 💎</b><small>${x.wait ? `Откроется через ${x.wait} ${dn(x.wait)}` : x.left ? `На этой неделе можно ещё ${x.left} 💎` : "На этой неделе уже всё — новая неделя с понедельника"}</small></div>${x.wait ? `<span class="sh-buy poor">🔒</span>` : !x.left ? `<span class="sh-buy poor">✓</span>` : `<button class="sh-buy${bur() >= x.bur ? "" : " poor"}" id="shExch">${num(x.bur)} 🥐</button>`}</div>` : ""}
       ${f ? `<div class="sh-item big"><div class="sh-ic">❄️</div><div class="sh-tx"><b>Заморозка серии</b><small>Пропустишь день — серия не сгорит${fr != null ? ` · есть: ${fr} из ${MAX_FREEZES}` : ""}</small></div>${fr != null && fr >= MAX_FREEZES ? `<span class="sh-buy poor">Максимум</span>` : buyBtn(f)}</div>` : ""}
       ${h ? `<div class="sh-item big"><div class="sh-ic">❤️</div><div class="sh-tx"><b>Полные сердечки</b><small>Сразу ${(window.Hearts && Hearts.MAX) || 10} ❤️${hn != null ? ` · сейчас: ${hn === Infinity ? "∞" : hn}` : ""}</small></div>${hn === Infinity || hn >= ((window.Hearts && Hearts.MAX) || 10) ? `<span class="sh-buy poor">Уже полные</span>` : buyBtn(h)}</div>` : ""}
-      <div class="sh-note">🥐 бурекасы дают за уроки: 1 очко = 1 🥐.</div>`;
+      <div class="sh-note">🥐 бурекасы дают за уроки: 1 очко = ${act ? `2 🥐 (ускоритель до ${dt(bu)})` : "1 🥐"}.${x ? "<br>Обратно 💎 в 🥐 не меняются." : ""}</div>`;
     bindBuy(body);
+    const ex = body.querySelector("#shExch");
+    if (ex) ex.onclick = async () => {
+      if (bur() < x.bur) { needSheet("bur", x.bur - bur()); return; }
+      if (!ex.classList.contains("confirm")) { ex.classList.add("confirm"); ex.textContent = `Поменять на ${x.gems} 💎?`; vibrate("light"); return; }
+      ex.disabled = true; ex.textContent = "…";
+      const r = await call("/exchange", { gems: x.gems });
+      if (r.error === "not_enough") { renderShop(); needSheet("bur", +r.need || 1); return; }
+      if (r.error) { showToast(r.error); vibrate("error"); renderShop(); return; }
+      vibrate("success"); playSound("right"); toast(`💎 +${x.gems}!`);
+      renderShop();
+    };
   }
 
   function tabGems(body) {
@@ -422,7 +491,7 @@
     const isGem = cur === "gems";
     s.innerHTML = `<div class="mg-sheet">
         <div class="mg-need-bird" id="mgNeedBird"></div>
-        <div class="mg-need-h">Нужно ещё ${n} ${isGem ? "💎" : burWord(n)}</div>
+        <div class="mg-need-h">Нужно ещё ${num(n)} ${isGem ? "💎" : burWord(n)}</div>
         <div class="mg-need-sub">${isGem ? "💎 есть в сундуках и в магазине" : "Пройди урок — и 🥐 появятся"}</div>
         <button class="btn blue" id="mgNeedGo">${isGem ? "💎 Получить" : "🎯 К урокам"}</button>
         <button class="btn ghost" id="mgNeedNo">Позже</button></div>`;
@@ -465,7 +534,8 @@
       const hk = Object.assign({}, ((store.get("hanukkah", {}) || {}).c) || {}, ((store.get("hk_test", {}) || {}).c) || {});
       s.hkSeen = s.hkSeen || [];
       Object.keys(hk).forEach(d => { if (/^2026-12-(0[4-9]|1[01])$/.test(d) && !s.hkSeen.includes(d)) { s.hkSeen.push(d); s.bonus += 50; } });
-      if (s.hkSeen.length >= 8 && !s.hkDone) { s.hkDone = 1; s.chests.push({ id: s.next++, kind: "hanukkah", src: "event", at: Date.now() / 1e3 }); if (!s.items.includes("badge_hanukkah")) s.items.push("badge_hanukkah"); }
+      if (s.hkSeen.length >= 8 && !s.hkDone) { s.hkDone = 1; s.chests.push({ id: s.next++, kind: "hanukkah", src: "event", at: Date.now() / 1e3 }); ["badge_hanukkah", "look_9"].forEach(k => { if (!s.items.includes(k)) s.items.push(k); }); }
+      if (!s.created) s.created = Date.now() / 1e3;
       questsDone().forEach(id => { if (!s.seenQ.includes(id)) { s.seenQ.push(id); s.chests.push({ id: s.next++, kind: "big", src: "level", at: Date.now() / 1e3 }); } });
       return s;
     }
@@ -474,10 +544,17 @@
     const burOf = (s) => Math.max(0, earned() - legacy() - s.spent + s.bonus);
     // каталог и наборы — в том же виде, что присылает сервер (проверяем разбор catalog())
     const SRV_CAT = Object.fromEntries(CAT.map(x => [x.id, Object.assign({ name: x.name, icon: x.ic || "", cur: x.price.gems != null ? "gems" : "bur", price: x.price.gems != null ? x.price.gems : x.price.bur },
-      ["frame", "color", "badge"].includes(x.kind) ? { slot: x.kind } : { kind: x.kind === "chest" ? "chest" : /nick/.test(x.kind) ? "nick" : "perk" })]));
+      ["frame", "color", "badge"].includes(x.kind) ? { slot: x.kind }
+        : x.kind === "look" || x.kind === "boost" ? Object.assign({ kind: x.kind }, x.alt ? { gems: x.alt.gems } : {}, x.event ? { event: x.event } : {}, x.rare ? { tier: "epic" } : {})
+        : { kind: x.kind === "chest" ? "chest" : /nick/.test(x.kind) ? "nick" : "perk" })]));
+    // обмен 🥐 → 💎, как на сервере: 1000 → 10, ≤20 за неделю (пн–вс МСК), через 7 дней после первого входа
+    const weekMsk = () => { const d = new Date(Date.now() + 3 * 3600e3), m = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5); return m.toISOString().slice(0, 10); };
+    const exch = (s) => { const rest = 7 * 86400 - (Date.now() / 1e3 - (s.created || 0)); return { bur: 1000, gems: 10, week: 20,
+      left: Math.max(0, 20 - (s.exW === weekMsk() ? s.exG || 0 : 0)), wait: rest > 0 ? Math.ceil(rest / 86400) : 0 }; };
     const SRV_PACKS = Object.fromEntries(PACKS.map(p => [p.id, { stars: p.stars, gems: p.gems }]));
     const eco = (s) => ({ bur: burOf(s), gems: s.gems, nick_coupons: s.coupons || 0, daily_ready: s.daily !== mskDay(), chests: s.chests,
-      inv: { items: s.items, equip: Object.assign({ frame: "", color: "", badge: "" }, s.equip) }, catalog: SRV_CAT, packs: SRV_PACKS, minigame_cost: { wheel: MINIGAME_PRICE } });
+      inv: { items: s.items, equip: Object.assign({ frame: "", color: "", badge: "" }, s.equip) }, catalog: SRV_CAT, packs: SRV_PACKS, minigame_cost: { wheel: MINIGAME_PRICE },
+      boost_until: (s.boost || 0) > Date.now() / 1e3 ? s.boost : 0, exchange: exch(s) });
     const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
     const ORDER = ["rare", "super", "epic", "mythic", "legendary"], UP = { rare: .5, super: .4, epic: .3, mythic: .4 };
@@ -521,10 +598,17 @@
           const it = BY_ID[b.item]; if (!it) return out({ error: "Такого товара нет" });
           if (it.event) return out({ error: "Это награда ивента — её не купить 🙂" });
           if (["frame", "color", "badge"].includes(it.kind) && s.items.includes(it.id)) return out({ error: "Это уже твоё 🙂" });
-          if (it.price.gems != null) { if (s.gems < it.price.gems) return short("gems", it.price.gems); s.gems -= it.price.gems; }
-          else { if (burOf(s) < it.price.bur) return short("bur", it.price.bur); s.spent += it.price.bur; }
+          if (it.kind === "look" && s.items.includes(it.id)) return out({ error: "Этот образ уже твой 🙂" });
+          let p = it.price;
+          if (it.kind === "look" && b.pay === "gems") { if (!it.alt) return out({ error: "Этот образ — только за бурекасы 🥐" }); p = it.alt; }
+          const now = Date.now() / 1e3;
+          if (it.kind === "boost" && (s.boost || 0) + 7 * 86400 > now + 28 * 86400) return out({ error: "Ускоритель и так включён надолго — больше 28 дней вперёд нельзя 🙂" });
+          if (p.gems != null) { if (s.gems < p.gems) return short("gems", p.gems); s.gems -= p.gems; }
+          else { if (burOf(s) < p.bur) return short("bur", p.bur); s.spent += p.bur; }
           let apply = {};
-          if (it.kind === "chest") s.chests.push({ id: s.next++, kind: it.gives, src: "shop", at: Date.now() / 1e3 });
+          // (мок не удваивает 🥐 за уроки — это проверено тестом сервера looks_test.py)
+          if (it.kind === "boost") s.boost = Math.max(now, s.boost || 0) + 7 * 86400;
+          else if (it.kind === "chest") s.chests.push({ id: s.next++, kind: it.gives, src: "shop", at: Date.now() / 1e3 });
           else if (it.kind === "nick_coupon") s.coupons = (s.coupons || 0) + 1;
           else if (it.kind === "freeze" || it.kind === "hearts") apply = { type: it.kind };
           else if (it.kind !== "nick_slot") s.items.push(it.id);
@@ -536,6 +620,17 @@
           return out({ ok: true });
         }
         case "/spend": if (burOf(s) < MINIGAME_PRICE) return short("bur", MINIGAME_PRICE); s.spent += MINIGAME_PRICE; return out({ ok: true });
+        case "/exchange": {
+          const x = exch(s), n = Math.floor(+b.gems || 0);
+          if (x.wait) return out({ error: `Обмен откроется через ${x.wait} дн. после начала учёбы 🙂` });
+          if (n <= 0 || n % 10) return out({ error: "Меняем по 10 💎" });
+          if (n > x.left) return out({ error: `На этой неделе можно ещё ${x.left} 💎. Новая неделя — с понедельника` });
+          const c = n / 10 * 1000;
+          if (burOf(s) < c) return short("bur", c);
+          const wk = weekMsk();
+          s.exG = (s.exW === wk ? s.exG || 0 : 0) + n; s.exW = wk; s.spent += c; s.gems += n;
+          return out({ ok: true });
+        }
         case "/gems_invoice": return { error: "Оплата работает в приложении Hirbis в Telegram" };
         default: return { error: "not found" };
       }
@@ -554,7 +649,8 @@
   };
 
   // ---------- ВСЁ ВМЕСТЕ ----------
-  const Eco = window.Eco = { me, refresh, spend, buy, open, equip, daily, bur, gems, chipsHTML, paint, openShop, needSheet, burWord, skin, catalog, RAR, KIND, PRICE: MINIGAME_PRICE, _quiet: false, mock: Mock };
+  const Eco = window.Eco = { me, refresh, spend, buy, open, equip, daily, bur, gems, chipsHTML, paint, openShop, needSheet, burWord, skin, catalog, RAR, KIND, PRICE: MINIGAME_PRICE, _quiet: false, mock: Mock,
+    buyBtn, buyTap, hasLook, priceText };   // buyBtn/buyTap/hasLook — для покупки образа в «Выбери героя» (avatar.js)
 
   const card = document.getElementById("go-shop");
   if (card) card.onclick = () => openShop("chests");

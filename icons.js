@@ -288,16 +288,24 @@
   // assets/words/m/<номер>.webp — жест показывает Давид, assets/words/f/<номер>.webp — Циля (только где есть человек).
   // index.json: he (иврит без огласовок, обе формы рода) → номер, ru → номер, f — у каких номеров есть вариант с Цилей.
   let PICS = null;
-  fetch("assets/words/index.json?v=" + (window.APP_V || Date.now())).then(r => r.ok ? r.json() : null).then(j => { if (j) PICS = Object.assign(j, { fset: new Set(j.f || []) }); }).catch(() => {});
+  window.wordPicsReady = fetch("assets/words/index.json?v=" + (window.APP_V || Date.now())).then(r => r.ok ? r.json() : null).then(j => { if (j) PICS = Object.assign(j, { fset: new Set(j.f || []) }); }).catch(() => {});
   const heKey = (s) => String(s || "").replace(/\{m:([^}]*)\}\{f:[^}]*\}/g, "$1").replace(/[֑-ׇ]/g, "").replace(/[?!.,"״׳']/g, "").replace(/\s+/g, " ").trim();
-  function picFor(w, size) {
+  // адрес картинки слова (или "") — его же заранее скачивает pack.js
+  function picUrl(w) {
     if (!PICS || !w || typeof w !== "object") return "";
     let n = PICS.he[heKey(w.he)];
     if (n == null) n = PICS.ru[norm(w.ru)];
     if (n == null) return "";
     const girl = typeof profile !== "undefined" && profile && profile.gender === "f" && PICS.fset.has(n);
+    return `assets/words/${girl ? "f" : "m"}/${String(n).padStart(3, "0")}.webp?v=${PICS.v}`;
+  }
+  window.wordPicUrl = picUrl;
+  function picFor(w, size) {
+    const url = picUrl(w);
+    if (!url) return "";
     const s = size || 64;
-    return `<span class="w-ico w-pic" style="width:${s}px;height:${s}px"><img src="assets/words/${girl ? "f" : "m"}/${String(n).padStart(3, "0")}.webp?v=${PICS.v}" width="${s}" height="${s}" alt="" decoding="async" draggable="false"></span>`;
+    const src = (window.HPack && HPack.get(url)) || url;               // скачана заранее — из памяти, без сети
+    return `<span class="w-ico w-pic" style="width:${s}px;height:${s}px"><img src="${src}" width="${s}" height="${s}" alt="" decoding="async" draggable="false"></span>`;
   }
   window.wordIcon = function (idOrWord, size) {
     const pic = picFor(idOrWord, size);

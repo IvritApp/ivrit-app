@@ -127,7 +127,8 @@
     sc.querySelectorAll(".q2-focus").forEach(el => { must = union(must, rel(el)); });
     const nEl = document.getElementById("q2Npc"), full = rel(nEl);
     if (!full) return { must, npc: null, head: null };
-    const head = { l: full.l, r: full.r, t: full.t, b: full.t + (full.b - full.t) * 0.3 };   // голова — верхние ~30% картинки человека
+    const fh = full.b - full.t;
+    const head = { l: full.l, r: full.r, t: full.t + fh * 0.11, b: full.t + fh * 0.3 };   // лицо (03.12: без макушки — волосы под облачком не страшны, лицо — нельзя)
     const npc = Object.assign({}, full);
     if (nEl.dataset.cut) npc.b = Math.max(head.b, Math.min(npc.b, +nEl.dataset.cut / 100));  // человек за прилавком — ноги не в счёт
     return { must, npc, head };
@@ -149,15 +150,20 @@
     // 2) размер сцены: «cover» (накрывает весь экран); меньше — только если главное не влезает,
     //    но по ширине всегда весь экран и низ картинки доходит до панели (без тёмной полосы)
     const W0 = Math.max(cw, ch * 2 / 3);
-    const sizeFor = (f) => {
+    const sizeFor = (f, tight) => {
       const want = Math.min(free / (1.5 * Math.max(0.05, f.b - f.t)), cw / Math.max(0.05, f.r - f.l));
-      return Math.min(W0, Math.max(cw, yBot / 1.5, want));
+      // tight (03.12): лицо + доска не влезают даже в «cover» — можно уменьшить до 80 % ширины (тёмные поля по бокам)
+      return Math.min(W0, Math.max(tight ? cw * 0.8 : Math.max(cw, yBot / 1.5), want));
     };
     // 3) что держим в кадре: доска + человек целиком → доска + голова человека → только доска
     const P = focusParts(sc);
-    const tries = [union(P.must, P.npc), union(P.must, P.head), P.must || P.head].filter(Boolean);
+    // 03.12: если человек в сцене — его лицо в кадре всегда (низ доски тогда может уйти под панель): облачко на лице хуже
+    const tries = (P.head ? [union(P.must, P.npc), union(P.must, P.head)] : [P.must]).filter(Boolean);
     let f = null, W = W0, fits = false;
-    for (const c of tries) { f = c; W = sizeFor(c); fits = (c.b - c.t) * W * 1.5 <= free + 1; if (fits) break; }
+    for (let i = 0; i < tries.length; i++) {
+      const c = tries[i]; f = c; W = sizeFor(c, P.head && P.must && i === tries.length - 1);
+      fits = (c.b - c.t) * W * 1.5 <= free + 1; if (fits) break;
+    }
     const H = W * 1.5;
     let x, y;
     if (f) {
@@ -167,8 +173,12 @@
     } else { x = (cw - W) / 2; y = Math.min(0, (yTop + yBot) / 2 - H / 2); }   // главного нет — середина картинки посередине свободного места (без тёмной полосы сверху)
     // 4) по бокам пустоты нет, низ картинки не выше панели; сверху картинка может чуть опуститься (до облачка):
     //    тёмная полоса тогда за шапкой и облачком, зато лицо / чек / знак не прячутся под облачко
-    x = Math.min(0, Math.max(cw - W, x));
-    y = Math.min(Math.max(0, yTop - 50), Math.max(Math.min(0, yBot - H), y));
+    x = W < cw ? (cw - W) / 2 : Math.min(0, Math.max(cw - W, x));
+    // 03.12 (владелец: «плашка наплывает на лицо»): если голова человека в кадре — лицо (≈14 % его картинки сверху)
+    // не выше нижнего края облачка, даже ценой тёмной полосы сверху (она за шапкой и облачком)
+    let yMax = Math.max(0, yTop - 50);
+    if (P.head && f && f.t <= P.head.t + 1e-6) yMax = Math.max(yMax, yTop - P.head.t * H);
+    y = Math.min(yMax, Math.max(Math.min(0, yBot - H), y));
     const cam = [W, H, x, y].map(v => Math.round(v * 10) / 10).join();
     if (cam === lastCam && sc.style.width) return;                     // ничего не поменялось — не трогаем (иначе лишние перерисовки)
     lastCam = cam;
@@ -655,6 +665,7 @@
       if (my !== loadSeq || shown() !== from) return;
       qFile = id; Q = d; k = 0; placed = []; points = 0; mistakes = 0; voiceMiss = 0; curWho = ""; asked = new Set(); receiptExtra = null; receiptLines = null;
       quest = { id: "q-" + id, _ended: false };                       // общая переменная из quest.js — для «Назад» и статистики (app.js)
+      if (window.HPack) HPack.background(null, d.steps, false);              // 03.12: все реплики квеста — в память заранее (pack.js)
       shell();
       if (window.track) track("quest_start", "q-" + id);
       // карточка цели, как в старых квестах

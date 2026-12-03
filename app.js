@@ -47,7 +47,24 @@ function fireLevel(c) { let l = 0; FIRE.forEach((f, i) => { if (c >= f.from && i
 const _fetch = window.fetch.bind(window);
 // 23.11: звуки (audio/) и картинки (assets/) — из памяти телефона: их имена/версии и так меняются при обновлении
 // (списки .json — всегда свежие: index.json озвучки и картинок меняются при обновлении)
-window.fetch = (url, opts) => /\/audio\/|^assets\/|\/assets\//.test(String(url)) && !/\.json(\?|$)/.test(String(url)) ? _fetch(url, opts) : _fetch(url, Object.assign({ cache: "no-cache" }, opts));
+// 03.12: свои .json (уроки, курс, списки) — ещё и копия в телефоне (pack.js): нет сети или ответа нет 5 с — берём копию
+const offlineJson = (url, opts) => window.HPack && /^(content|assets)\/[^?#]*\.json(\?|#|$)/.test(String(url)) && !(opts && opts.method && opts.method !== "GET");
+window.fetch = (url, opts) => {
+  if (/\/audio\/|^assets\/|\/assets\//.test(String(url)) && !/\.json(\?|$)/.test(String(url))) return _fetch(url, opts);
+  const p = _fetch(url, Object.assign({ cache: "no-cache" }, opts));
+  if (!offlineJson(url, opts)) return p;
+  return new Promise((res, rej) => {
+    let done = false;
+    const t = setTimeout(() => HPack.dataGet(url).then(c => { if (c && !done) { done = true; res(c); } }), 5000);
+    p.then(r => {
+      if (r.ok) HPack.dataPut(url, r.clone());
+      if (!done) { done = true; clearTimeout(t); res(r); }
+    }, e => {
+      clearTimeout(t);
+      HPack.dataGet(url).then(c => { if (done) return; done = true; c ? res(c) : rej(e); });
+    });
+  });
+};
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem("hirbis_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -558,13 +575,17 @@ function startLesson(id) {
       // слова и названия — в форме игрока (парень / девушка)
       data.title = g(data.title);
       data.words = data.words.map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
-      data.phrases = (data.phrases || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
+      // _raw — исходник с {m:}{f:}: карточка «Новая фраза» показывает обе формы (03.12, мама-тестер)
+      data.phrases = (data.phrases || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru), _raw: w._raw || (/\{[mf]:/.test(w.he + w.ru + (w.tr || "")) ? { he: w.he, tr: w.tr, ru: w.ru } : undefined) }));
       lesson = data;
       queue = [...lesson.exercises];          // порядок заданий продуман в файле урока
       if (window.track) track("lesson_start", lessonTag(lesson));     // статистика для админки (telemetry.js)
-      ttsPreload(lesson.words.map(w => w.he).concat(lesson.phrases.map(p => p.he)));   // звуки урока — заранее
       if (window.Hearts) Hearts.render();
-      askTranslit(showStep);
+      // 03.12: все звуки и картинки урока — в память телефона ДО первого задания (не дольше 6 с), дальше сеть не нужна
+      const my = lesson;
+      const ready = window.HPack ? HPack.prepare(lesson, queue, screen, () => lesson === my && !lessonView.hidden)
+        : Promise.resolve(ttsPreload(lesson.words.map(w => w.he).concat(lesson.phrases.map(p => p.he))));
+      ready.then(() => { if (lesson === my && !lessonView.hidden) askTranslit(showStep); });
     })
     .catch(() => { screen.textContent = "Не удалось загрузить урок 😕"; });
 }
@@ -592,7 +613,8 @@ function resumeLesson(s) {
   combo = s.combo || 0; store.set("combo", combo);
   bar.classList.remove("hot", "max", "run"); updateCombo(false);
   setIconHero(lesson.id);
-  ttsPreload(lesson.words.map(w => w.he).concat((lesson.phrases || []).map(p => p.he)));
+  if (window.HPack) HPack.background(lesson, queue);
+  else ttsPreload(lesson.words.map(w => w.he).concat((lesson.phrases || []).map(p => p.he)));
   if (window.Hearts) Hearts.render();
   if (window.track) track("lesson_start", lessonTag(lesson));       // (для админки продолжение = начало урока: отдельного события сервер не знает)
   showStep();
@@ -713,12 +735,24 @@ function lessonFriendHTML() {
   }
   return H.has(lesson._friend) ? charImgHTML(lesson._friend) : old();
 }
+// 03.12 (отзыв мамы-тестера: «причём тут мебель в автобусе?», «вдруг слово лафа — не учили»): слово / фраза из ПРОШЛЫХ
+// уроков подмешаны специально (повторение) — подписываем это над заданием, с названием урока, откуда они
+function repTagHTML() {
+  if (!lesson || lesson.review) return "";
+  const ex = typeof queue !== "undefined" && queue[step];
+  if (!ex) return "";
+  const it = ex.phrase != null && ex.type === "build_phrase" ? (lesson.phrases || [])[ex.phrase] : ex.word != null ? (lesson.words || [])[ex.word] : null;
+  if (!it || !(it._rep || it._old)) return "";
+  const what = ex.type === "build_phrase" ? "фразу" : "слово";
+  const from = it._from ? ` · из урока «${String(g(it._from)).replace(/[&<>"]/g, "")}»` : " из прошлых уроков";
+  return `<div class="ex-rep">🔁 Повторяем ${what}${from}</div>`;
+}
 function hostHTML(title, inner) {
   const fig = lessonFriendHTML();
   setTimeout(() => hostAct("talk", 1300), 60);   // говорит — жестикулирует и открывает рот
   hostIdle();
   const isImg = fig.indexOf('class="ci') >= 0;                // друг-картинка (chars.js) — свой размер, без шаурмы в руке
-  return `<h2 class="ex-title">${title}</h2>` + (inner ? `<div class="host${isImg ? " host-img" : ""}">
+  return repTagHTML() + `<h2 class="ex-title">${title}</h2>` + (inner ? `<div class="host${isImg ? " host-img" : ""}">
       <div class="host-fig${isImg ? " ci-host" : ""}">${fig}${isImg ? "" : `<img class="host-food" src="assets/gift-shawarma.png" alt="">`}</div>
       <div class="host-bubble">${inner}</div>
     </div>` : "");
@@ -1374,11 +1408,18 @@ function speak(text, opts) {
     if (req !== ttsReq) return;                                  // уже просили сказать другое
     const src = audio ? `content/${COURSE_LANG}/audio/${audio}` : ttsFile(text, opts && opts.voice);
     if (!src || !ttsPlayer) { ttsFallback(text); return; }
-    ttsPlayer.src = src;
+    ttsPlayer.src = (window.HPack && HPack.get(src)) || src;     // скачан заранее (pack.js) — играет из памяти, без сети
     ttsPlayer.volume = settings.voice / 100;
     currentAudio = ttsPlayer;
     // файла нет / не дали играть — говорит устройство; но не если это мы сами прервали (AbortError) ради нового слова
     ttsPlayer.play().catch(e => { if (req === ttsReq && !(e && e.name === "AbortError")) ttsFallback(text); });
+    // 03.12 (владелец: «перешёл к следующему вопросу, а слово не проговорилось»): файл качается слишком долго
+    // (медленная сеть в Telegram) — через 2 с говорит устройство, чтобы слово не пропало молча
+    setTimeout(() => {
+      if (req !== ttsReq || currentAudio !== ttsPlayer) return;
+      if (ttsPlayer.currentTime > 0 || (!ttsPlayer.paused && ttsPlayer.readyState >= 3)) return;
+      ttsPlayer.pause(); ttsFallback(text);
+    }, 2000);
   };
   // список озвучки ещё грузится (первые секунды после запуска) — ждём его не дольше 0,8 с
   if (ttsIndex || audio) go(); else Promise.race([ttsReady, new Promise(r => setTimeout(r, 800))]).then(go);

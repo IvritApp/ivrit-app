@@ -226,6 +226,17 @@ body.theme-dark .cd-pair-he b { color: #8cc4f5; }
 .cd-ph-he { font-size: 34px; line-height: 1.25; font-weight: 600; color: #2f7fd0; text-align: center; word-break: break-word; }
 .cd-ph-tr { font-size: 17px; color: var(--hint); }
 .cd-ph-ru { font-size: 20px; font-weight: 700; margin-top: 4px; text-align: center; }
+/* 03.12: обе формы фразы (парень / девушка) с человечком; своя форма подсвечена */
+.cd-gfs { display: flex; gap: 8px; max-width: 400px; margin: 12px auto 0; }
+.cd-gf { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 8px 10px; border: 2px solid #dfe6ee; border-bottom-width: 4px; border-radius: 16px;
+  background: var(--bg); color: var(--text); font-family: inherit; cursor: pointer; text-align: center; -webkit-tap-highlight-color: transparent; opacity: .75; }
+.cd-gf.me { border-color: #1cb0f6; background: #eef9ff; opacity: 1; }
+.cd-gf-who { display: flex; flex-direction: column; align-items: center; font-size: 30px; line-height: 1.1; }
+.cd-gf-who small { font-size: 11px; font-weight: 700; color: var(--hint); margin-top: 2px; }
+.cd-gf b { font-size: 18px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.cd-gf .tr { font-size: 12px; color: var(--hint); }
+.cd-gf-ru { font-size: 12px; line-height: 1.2; }
+.cd-gf:active { transform: translateY(1px); }
 .cd-ph-words { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 400px; margin: 14px auto 0; }
 .cd-ph-w { display: flex; flex-direction: column; align-items: center; padding: 6px 10px; border: 2px solid #e5e5e5; border-radius: 12px; background: var(--bg); color: var(--text); }
 .cd-ph-w b { font-size: 20px; font-weight: 600; }

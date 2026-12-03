@@ -69,7 +69,8 @@
    "clear": true,
    "seller": { "he": "הִנֵּה הַחֶשְׁבּוֹן.", "tr": "инэ а-хешбон.", "ru": "Вот счёт." },
    "hint": "В счёте ошибка! Найди то, чего ты НЕ заказывал{m:}{f:а}, и скажи официантке",
-   "board": [8, 12, 8, 10],
+   "board": [3, 12, 44, 10],
+   "npc": { "id": "waitress", "right": -16, "bottom": 0, "h": 74 },
    "receipt": {
     "prices": { "hafuch": 14, "espresso": 10, "iced": 16, "tea": 12, "juice": 16, "lemonade": 14, "water": 6, "shakshuka": 52, "salad": 32, "bread": 18, "omelette": 44, "croissant": 18, "cheese": 46, "avocado": 42, "granola": 38 },
     "extra": [
@@ -87,7 +88,8 @@
    "type": "pay",
    "payWith": "card",
    "fixReceipt": true,
-   "board": [8, 12, 8, 10],
+   "board": [3, 12, 44, 10],
+   "npc": { "id": "waitress", "right": -16, "bottom": 0, "h": 74 },
    "seller": { "he": "סְלִיחָה! תִּיקַּנְתִּי.", "tr": "слиха! тиканти.", "ru": "Извините! Я исправила." },
    "hint": "Заплати картой и поблагодари",
    "answers": [

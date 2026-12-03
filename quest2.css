@@ -110,7 +110,7 @@
 .q2-npc .ci { height: 100%; }
 .q2-board { z-index: 2; }
 .q2-say { z-index: 3; }
-.q2-receipt { top: 0; transform: translateX(-50%) rotate(-1.5deg); max-height: 100%; overflow: auto; font-size: 12px; padding: 8px 10px; animation: q2RcIn .4s ease both; }
+.q2-receipt { top: 0; transform: translateX(-50%) rotate(-1.5deg); max-height: 100%; min-width: 150px; overflow: auto; font-size: 12px; padding: 8px 10px; animation: q2RcIn .4s ease both; }
 /* 27.11 (тестер): своя анимация чека — общая q2Pop затирала translateX(-50%), и чек уезжал вправо за экран */
 @keyframes q2RcIn { from { opacity: 0; transform: translateX(-50%) rotate(-1.5deg) scale(.85); } to { opacity: 1; transform: translateX(-50%) rotate(-1.5deg); } }
 .q2-ask-t em bdi { font-weight: 800; }
@@ -190,3 +190,22 @@
 .q2-panel .btn.ghost { color: #c9d3de; }
 .q2-panel .q2-end { padding-top: 4px; }
 .q2-hintbtn { display: block; margin: 8px auto 0; background: #fff4c2; color: #8a6200; border: 0; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+/* 03.12 (тестер: на 375×667 начинка шаурмы и тарелка шабата целиком под панелью): на коротком экране панель компактнее —
+   лотки мельче, задание и «זה הכול» ниже, 🎤 тоньше; камера (fit) сама поднимает сцену в освободившееся место */
+@media (max-height: 760px) {
+  .q2-task { font-size: 15px; line-height: 1.25; }
+  .q2-hint { font-size: 13px; min-height: 16px; }
+  .q2-trays { gap: 3px; }
+  .q2-tray { padding: 1px 0; border-radius: 10px; }
+  .q2-tray img { max-width: 32px; }
+  .q2-done { padding: 5px 10px; flex-direction: row; justify-content: center; gap: 8px; border-bottom-width: 3px; }
+  .q2-done b { font-size: 18px; }
+  .q2-mic { padding: 10px; font-size: 17px; }
+  .q2-nospeak { padding: 2px; }
+  /* шаг «назови сам»: облачко в одну-две строки — освобождает место для лица и доски */
+  .q2.q2-filling .q2-say { padding: 5px 10px 4px; }
+  .q2.q2-filling .q2-who { display: none; }
+  .q2.q2-filling .q2-he { font-size: 19px; line-height: 1.2; }
+  .q2.q2-filling .q2-tr { font-size: 12px; display: inline; }
+  .q2.q2-filling .q2-ru { margin-top: 0; padding: 0 6px; font-size: 12px; display: inline; }
+}

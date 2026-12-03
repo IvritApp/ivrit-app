@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612031943"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612032315"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -56,16 +56,16 @@ const HERO_RE = /^hero_[mf](10|[1-9])$/;
 const LOOK_NAME = ["Как есть", "Образ 1", "Образ 2", "Образ 3", "Образ 4", "Образ 5", "Праздник", "Спорт", "Зима", "Ханука", "Лето"];
 const LOOK_V = "20261203a";
 const lookOk = (k) => Number.isInteger(k) && k >= 0 && k <= 10;
+const lookItem = (k) => { try { return window.Eco && Eco.catalog ? Eco.catalog().items.find(x => x.kind === "look" && x.look === k) || null : null; } catch (e) { return null; } };
 function lookOpen(k) {
 if (k <= 5) return true;
 if (typeof testMode === "function" && testMode()) return true;
-if (k === 9) {
-const inv = window.Eco && Eco.me && ((Eco.me() || {}).inv || {}).items;
-return !!(inv && inv.includes("badge_hanukkah"));
+const inv = (window.Eco && Eco.me && ((Eco.me() || {}).inv || {}).items) || [];
+return inv.includes("look_" + k) || (k === 9 && inv.includes("badge_hanukkah"));
 }
-return false;
-}
-const lookLock = (k) => k === 9 ? "🕎 Награда Хануки" : "Скоро в магазине";
+const lookForSale = (k) => { const it = lookItem(k); return it && !it.event && window.Eco && Eco.buyTap ? it : null; };
+const lookLock = (k) => { const it = k === 9 ? null : lookForSale(k);
+return k === 9 ? "🕎 Награда Хануки" : it ? Eco.priceText(it.price) + (it.alt ? " или " + Eco.priceText(it.alt) : "") : "Скоро в магазине"; };
 function heroHTML(id, opts) {
 const head = opts && opts.view === "head";
 const v = (window.HirbisChars && HirbisChars.V) || "";
@@ -99,31 +99,62 @@ w.innerHTML = `<div class="hp-card">
       <div class="hp-grid">${list.map(id => `<button class="hp-one" type="button" data-id="${id}" aria-label="Герой ${id.slice(6)}">${heroHTML(id, { view: "head" })}</button>`).join("")}</div>
       <div class="hp-sub">Образ <small id="hpLookName"></small></div>
       <div class="hp-looks" id="hpLooks"></div>
+      <div class="hp-buyp" id="hpBuy" hidden></div>
       <button class="btn blue hp-go" id="hpGo" type="button">Выбрать</button>
     </div>`;
 document.body.appendChild(w);
 requestAnimationFrame(() => w.classList.add("show"));
+let trying = 0;
+let bought = false;
+const buyPanel = () => {
+const p = el("hpBuy"), it = trying ? lookForSale(trying) : null;
+p.hidden = !it; el("hpGo").hidden = !!it;
+if (!it) { p.innerHTML = ""; return; }
+p.innerHTML = `<div class="hp-buyt"><b>Образ «${LOOK_NAME[trying]}»</b><small>Подходит любому герою · за 🥐 копишь уроками, за 💎 — сразу</small></div>
+        <div class="hp-buyb">${Eco.buyBtn(it)}${it.alt ? Eco.buyBtn(it, null, "gems") : ""}</div>
+        <button class="hp-cancel" id="hpBuyNo" type="button">Отмена</button>`;
+p.querySelectorAll("[data-buy]").forEach(b => b.onclick = () => {
+const pr = b.dataset.pay === "gems" && it.alt ? it.alt : it.price, gem = pr.gems != null;
+const short = gem ? pr.gems - Eco.gems() : (pr.bur || 0) - Eco.bur();
+if (short > 0) { el("hpX").click(); Eco.needSheet(gem ? "gems" : "bur", short); return; }
+buyIt(b);
+});
+const buyIt = (b) => Eco.buyTap(b, (r) => {
+if (!w.isConnected) return;
+if (!r.error) { look = trying; trying = 0; bought = true; }
+if (r.error === "not_enough") { el("hpX").click(); return; }
+show();
+});
+el("hpBuyNo").onclick = () => { trying = 0; show(); };
+};
 const looks = () => {
 el("hpLooks").innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => {
 const open = lookOpen(k) || k === look;
-return `<button class="hp-look${k === look ? " on" : ""}${open ? "" : " locked"}" type="button" data-k="${k}" aria-pressed="${k === look}"${open ? "" : ' aria-disabled="true"'} aria-label="${LOOK_NAME[k]}${open ? "" : " — " + lookLock(k)}">
+return `<button class="hp-look${k === look && !trying ? " on" : ""}${trying && k === trying ? " on try" : ""}${open ? "" : " locked"}" type="button" data-k="${k}" aria-pressed="${k === look}"${open ? "" : ' aria-disabled="true"'} aria-label="${LOOK_NAME[k]}${open ? "" : " — " + lookLock(k)}">
           ${heroHTML(sel, { look: k })}${open ? "" : `<i class="hp-lock">🔒</i>`}</button>`;
 }).join("");
-el("hpLookName").textContent = "· " + LOOK_NAME[look];
+el("hpLookName").textContent = "· " + LOOK_NAME[trying || look];
 el("hpLooks").querySelectorAll(".hp-look").forEach(b => b.onclick = () => {
 const k = +b.dataset.k;
-if (!lookOpen(k) && k !== look) { if (typeof showToast === "function") showToast(`${LOOK_NAME[k]}: ${lookLock(k)}`); if (typeof vibrate === "function") vibrate("warning"); return; }
-look = k; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show();
+if (!lookOpen(k) && k !== look) {
+const ob = document.getElementById("onboarding");
+if (lookForSale(k) && !(ob && !ob.hidden)) { trying = k; if (typeof vibrate === "function") vibrate("light"); show(); return; }
+if (lookForSale(k)) { if (typeof showToast === "function") showToast(`${LOOK_NAME[k]}: потом — в магазине 🛍`); return; }
+if (typeof showToast === "function") showToast(`${LOOK_NAME[k]}: ${lookLock(k)}`); if (typeof vibrate === "function") vibrate("warning"); return;
+}
+trying = 0; look = k; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show();
 });
 };
 const show = () => {
-el("hpBig").innerHTML = heroHTML(sel, { look });
+el("hpBig").innerHTML = heroHTML(sel, { look: trying || look });
+buyPanel();
+if (bought) el("hpGo").textContent = "Надеть и выбрать";
 const ci = el("hpBig").querySelector(".ci");
 if (ci) { ci.classList.add("ci-hop"); setTimeout(() => ci.classList.remove("ci-hop"), 1000); }
 w.querySelectorAll(".hp-one").forEach(b => { b.classList.toggle("on", b.dataset.id === sel); b.setAttribute("aria-pressed", String(b.dataset.id === sel)); });
 looks();
 };
-w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; look = 0; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
+w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; look = 0; trying = 0; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
 show();
 const close = () => w.remove();
 el("hpX").onclick = () => { close(); if (typeof startHomeBird === "function" && !document.getElementById("home").hidden) startHomeBird(); };
@@ -3763,16 +3794,23 @@ window.WORD_ICON_BY_RU = BY_RU;
 window.WORD_ICON_ART = ART_BY_RU;
 window.wordIconId = (w) => (w && (w.img || BY_RU[norm(w.ru)] || BY_RU[norm(w.ru).replace(/^голод.*/, "голоден")])) || (/^голод/.test(norm(w && w.ru)) ? "hungry" : null);
 let PICS = null;
-fetch("assets/words/index.json?v=" + (window.APP_V || Date.now())).then(r => r.ok ? r.json() : null).then(j => { if (j) PICS = Object.assign(j, { fset: new Set(j.f || []) }); }).catch(() => {});
+window.wordPicsReady = fetch("assets/words/index.json?v=" + (window.APP_V || Date.now())).then(r => r.ok ? r.json() : null).then(j => { if (j) PICS = Object.assign(j, { fset: new Set(j.f || []) }); }).catch(() => {});
 const heKey = (s) => String(s || "").replace(/\{m:([^}]*)\}\{f:[^}]*\}/g, "$1").replace(/[֑-ׇ]/g, "").replace(/[?!.,"״׳']/g, "").replace(/\s+/g, " ").trim();
-function picFor(w, size) {
+function picUrl(w) {
 if (!PICS || !w || typeof w !== "object") return "";
 let n = PICS.he[heKey(w.he)];
 if (n == null) n = PICS.ru[norm(w.ru)];
 if (n == null) return "";
 const girl = typeof profile !== "undefined" && profile && profile.gender === "f" && PICS.fset.has(n);
+return `assets/words/${girl ? "f" : "m"}/${String(n).padStart(3, "0")}.webp?v=${PICS.v}`;
+}
+window.wordPicUrl = picUrl;
+function picFor(w, size) {
+const url = picUrl(w);
+if (!url) return "";
 const s = size || 64;
-return `<span class="w-ico w-pic" style="width:${s}px;height:${s}px"><img src="assets/words/${girl ? "f" : "m"}/${String(n).padStart(3, "0")}.webp?v=${PICS.v}" width="${s}" height="${s}" alt="" decoding="async" draggable="false"></span>`;
+const src = (window.HPack && HPack.get(url)) || url;
+return `<span class="w-ico w-pic" style="width:${s}px;height:${s}px"><img src="${src}" width="${s}" height="${s}" alt="" decoding="async" draggable="false"></span>`;
 }
 window.wordIcon = function (idOrWord, size) {
 const pic = picFor(idOrWord, size);
@@ -4914,6 +4952,157 @@ window.openStreak = open;
 window.daysWord = daysWord;
 })();
 } catch (e) { setTimeout(function () { throw e; }); }
+/* ===== pack.js ===== */
+try {
+(function () {
+const raw = window.fetch.bind(window);
+const MEDIA = "hirbis-media-1", DATA = "hirbis-data-1", KEEP = [MEDIA, DATA];
+const hasCaches = typeof caches !== "undefined" && !!window.isSecureContext;
+const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
+const opened = {};
+const open = (n) => !hasCaches ? Promise.resolve(null) : (opened[n] = opened[n] || within(caches.open(n), 2000));
+const mem = new Map();
+const MAX = 400;
+const inflight = new Map();
+function remember(url, blob) {
+if (mem.has(url)) return mem.get(url);
+const u = URL.createObjectURL(blob);
+mem.set(url, u);
+if (mem.size > MAX) {
+const [k, v] = mem.entries().next().value;
+mem.delete(k);
+setTimeout(() => URL.revokeObjectURL(v), 60000);
+}
+return u;
+}
+function get(url) {
+if (!url || !mem.has(url)) return null;
+const u = mem.get(url); mem.delete(url); mem.set(url, u);
+return u;
+}
+function one(url, cache) {
+if (inflight.has(url)) return inflight.get(url);
+const p = (cache ? within(cache.match(url), 3000) : Promise.resolve(null))
+.then(hit => hit ? hit.blob() : raw(url).then(r => {
+if (!r.ok) return null;
+if (cache) cache.put(url, r.clone()).catch(() => {});
+return r.blob();
+}))
+.catch(() => null)
+.then(b => { inflight.delete(url); return b; });
+inflight.set(url, p);
+return p;
+}
+function load(urls, opt) {
+opt = opt || {};
+const toMem = opt.mem !== false;
+urls = [...new Set(urls.filter(Boolean))].filter(u => !(toMem && mem.has(u)));
+if (!urls.length) return Promise.resolve();
+return new Promise(res => {
+let i = 0, n = 0, fin = false;
+const end = () => { if (!fin) { fin = true; res(); } };
+if (opt.maxMs) setTimeout(end, opt.maxMs);
+open(MEDIA).then(cache => {
+const next = () => {
+if (i >= urls.length) return;
+const u = urls[i++];
+one(u, cache).then(b => {
+if (b && toMem) remember(u, b);
+n++;
+if (opt.onProgress && !fin) opt.onProgress(n / urls.length);
+if (n >= urls.length) end(); else next();
+});
+};
+for (let k = 0; k < (opt.par || 6); k++) next();
+});
+});
+}
+const HE = /[א-ת]/;
+const gg = (s) => typeof g === "function" ? g(s) : s;
+const cleanTok = (t) => t.replace(/[?!.,]/g, "");
+function collect(objs, split) {
+const texts = [], words = [], seen = new Set();
+const add = (t) => { if (t && !seen.has(t)) { seen.add(t); texts.push(t); } };
+const walk = (o, d) => {
+if (o == null || d > 7) return;
+if (typeof o === "string") {
+if (!HE.test(o)) return;
+const t = gg(o).trim();
+add(t);
+if (split && t.includes(" ")) t.split(" ").map(cleanTok).forEach(add);
+return;
+}
+if (Array.isArray(o)) { o.forEach(x => walk(x, d + 1)); return; }
+if (typeof o === "object") {
+if (typeof o.he === "string" && typeof o.ru === "string") words.push(o);
+Object.keys(o).forEach(k => { if (k !== "_raw") walk(o[k], d + 1); });
+}
+};
+objs.forEach(o => walk(o, 0));
+return { texts, words };
+}
+function urlsFor(objs, split) {
+const c = collect(objs, split !== false);
+const audio = typeof ttsFile === "function" ? c.texts.map(t => ttsFile(t)) : [];
+const pics = window.wordPicUrl ? c.words.map(w => window.wordPicUrl(w)) : [];
+return audio.concat(pics).filter(Boolean);
+}
+const noIndex = () => typeof ttsIndex !== "undefined" && !ttsIndex;
+const ready = (ms) => within(Promise.all([typeof ttsReady !== "undefined" ? ttsReady : null, window.wordPicsReady || null]), ms);
+const later = (objs, split) => { if (noIndex() && typeof ttsReady !== "undefined") ttsReady.then(() => load(urlsFor(objs, split), { par: 3 })).catch(() => {}); };
+function prepare(lesson, queue, el, alive) {
+const ok = () => !alive || alive();
+const objs = [queue || [], lesson && lesson.words, lesson && lesson.phrases];
+const t0 = Date.now();
+return ready(3000).then(() => {
+later(objs);
+if (!ok()) return;
+const urls = urlsFor(objs);
+if (!urls.length) return;
+let bar = null;
+const show = setTimeout(() => {
+if (!el || !ok()) return;
+bar = document.createElement("div");
+bar.className = "pk-load";
+bar.innerHTML = `<div class="pk-bar"><i></i></div><div class="pk-txt">Загружаем слова и звуки…</div>`;
+el.appendChild(bar);
+}, 350);
+return load(urls, {
+maxMs: Math.max(1500, 6000 - (Date.now() - t0)),
+onProgress: (p) => { if (!bar) return; if (!ok()) { bar.remove(); bar = null; return; } bar.querySelector("i").style.width = Math.round(p * 100) + "%"; }
+}).then(() => { clearTimeout(show); if (bar) bar.remove(); });
+}).catch(() => {});
+}
+function background(lesson, queue, split) {
+const objs = [queue || [], lesson && lesson.words, lesson && lesson.phrases];
+ready(3000).then(() => { later(objs, split); return load(urlsFor(objs, split), { par: 3 }); }).catch(() => {});
+}
+const warmed = new Set();
+function warmLesson(id) {
+if (!id || warmed.has(id) || !hasCaches) return;
+const c = navigator.connection;
+if (c && (c.saveData || /2g/.test(c.effectiveType || ""))) return;
+warmed.add(id);
+setTimeout(() => {
+if (typeof COURSE_LANG === "undefined") return;
+fetch(`content/${COURSE_LANG}/lessons/${id}.json`).then(r => r.ok ? r.json() : null).then(d => {
+if (!d) { warmed.delete(id); return; }
+return ready(5000).then(() => { if (noIndex()) { warmed.delete(id); return; } return load(urlsFor([d.words, d.phrases]), { mem: false, par: 2 }); });
+}).catch(() => { warmed.delete(id); });
+}, 2500);
+}
+const dkey = (url) => String(url).split("#")[0].split("?")[0];
+function dataPut(url, resp) { open(DATA).then(c => c && c.put(dkey(url), resp)).catch(() => {}); }
+function dataGet(url) { return open(DATA).then(c => c ? within(c.match(dkey(url)), 3000) : null).catch(() => null); }
+function clean() {
+if (!hasCaches) return;
+caches.keys().then(ns => ns.forEach(n => { if (/^hirbis-/.test(n) && !KEEP.includes(n)) caches.delete(n); })).catch(() => {});
+open(MEDIA).then(c => c && c.keys().then(ks => { if (ks.length > 2500) ks.slice(0, ks.length - 2000).forEach(k => c.delete(k)); })).catch(() => {});
+}
+setTimeout(clean, 20000);
+window.HPack = { prepare, background, get, warmLesson, dataPut, dataGet, urlsFor, load };
+})();
+} catch (e) { setTimeout(function () { throw e; }); }
 /* ===== app.js ===== */
 ;
 window.SPK = `<svg class="spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2h3.2L12 5.3c.7-.5 1.6 0 1.6.8v11.8c0 .8-.9 1.3-1.6.8l-4.8-3.9H4c-.6 0-1-.4-1-1v-3.6c0-.6.4-1 1-1z" fill="currentColor"/><path d="M16.6 8.6a4.6 4.6 0 0 1 0 6.8M19 6.2a8 8 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
@@ -4943,7 +5132,23 @@ const FIRE = [
 function maxFire() { return lesson && lesson.exam ? 3 : 2; }
 function fireLevel(c) { let l = 0; FIRE.forEach((f, i) => { if (c >= f.from && i <= maxFire()) l = i; }); return l; }
 const _fetch = window.fetch.bind(window);
-window.fetch = (url, opts) => /\/audio\/|^assets\/|\/assets\//.test(String(url)) && !/\.json(\?|$)/.test(String(url)) ? _fetch(url, opts) : _fetch(url, Object.assign({ cache: "no-cache" }, opts));
+const offlineJson = (url, opts) => window.HPack && /^(content|assets)\/[^?#]*\.json(\?|#|$)/.test(String(url)) && !(opts && opts.method && opts.method !== "GET");
+window.fetch = (url, opts) => {
+if (/\/audio\/|^assets\/|\/assets\//.test(String(url)) && !/\.json(\?|$)/.test(String(url))) return _fetch(url, opts);
+const p = _fetch(url, Object.assign({ cache: "no-cache" }, opts));
+if (!offlineJson(url, opts)) return p;
+return new Promise((res, rej) => {
+let done = false;
+const t = setTimeout(() => HPack.dataGet(url).then(c => { if (c && !done) { done = true; res(c); } }), 5000);
+p.then(r => {
+if (r.ok) HPack.dataPut(url, r.clone());
+if (!done) { done = true; clearTimeout(t); res(r); }
+}, e => {
+clearTimeout(t);
+HPack.dataGet(url).then(c => { if (done) return; done = true; c ? res(c) : rej(e); });
+});
+});
+};
 const store = {
 get(k, d) { try { const v = localStorage.getItem("hirbis_" + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
 set(k, v) { try { localStorage.setItem("hirbis_" + k, JSON.stringify(v)); } catch (e) {} }
@@ -5353,13 +5558,15 @@ setIconHero(id);
 .then(data => {
 data.title = g(data.title);
 data.words = data.words.map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
-data.phrases = (data.phrases || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
+data.phrases = (data.phrases || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru), _raw: w._raw || (/\{[mf]:/.test(w.he + w.ru + (w.tr || "")) ? { he: w.he, tr: w.tr, ru: w.ru } : undefined) }));
 lesson = data;
 queue = [...lesson.exercises];
 if (window.track) track("lesson_start", lessonTag(lesson));
-ttsPreload(lesson.words.map(w => w.he).concat(lesson.phrases.map(p => p.he)));
 if (window.Hearts) Hearts.render();
-askTranslit(showStep);
+const my = lesson;
+const ready = window.HPack ? HPack.prepare(lesson, queue, screen, () => lesson === my && !lessonView.hidden)
+: Promise.resolve(ttsPreload(lesson.words.map(w => w.he).concat(lesson.phrases.map(p => p.he))));
+ready.then(() => { if (lesson === my && !lessonView.hidden) askTranslit(showStep); });
 })
 .catch(() => { screen.textContent = "Не удалось загрузить урок 😕"; });
 }
@@ -5382,7 +5589,8 @@ lesson = s.lesson; queue = s.queue; step = s.step; mistakes = s.mistakes || 0; l
 combo = s.combo || 0; store.set("combo", combo);
 bar.classList.remove("hot", "max", "run"); updateCombo(false);
 setIconHero(lesson.id);
-ttsPreload(lesson.words.map(w => w.he).concat((lesson.phrases || []).map(p => p.he)));
+if (window.HPack) HPack.background(lesson, queue);
+else ttsPreload(lesson.words.map(w => w.he).concat((lesson.phrases || []).map(p => p.he)));
 if (window.Hearts) Hearts.render();
 if (window.track) track("lesson_start", lessonTag(lesson));
 showStep();
@@ -5483,12 +5691,22 @@ lesson._friend = (r < .45 ? null : r < .65 ? pick([other]) : r < .8 ? pick([gnd 
 }
 return H.has(lesson._friend) ? charImgHTML(lesson._friend) : old();
 }
+function repTagHTML() {
+if (!lesson || lesson.review) return "";
+const ex = typeof queue !== "undefined" && queue[step];
+if (!ex) return "";
+const it = ex.phrase != null && ex.type === "build_phrase" ? (lesson.phrases || [])[ex.phrase] : ex.word != null ? (lesson.words || [])[ex.word] : null;
+if (!it || !(it._rep || it._old)) return "";
+const what = ex.type === "build_phrase" ? "фразу" : "слово";
+const from = it._from ? ` · из урока «${String(g(it._from)).replace(/[&<>"]/g, "")}»` : " из прошлых уроков";
+return `<div class="ex-rep">🔁 Повторяем ${what}${from}</div>`;
+}
 function hostHTML(title, inner) {
 const fig = lessonFriendHTML();
 setTimeout(() => hostAct("talk", 1300), 60);
 hostIdle();
 const isImg = fig.indexOf('class="ci') >= 0;
-return `<h2 class="ex-title">${title}</h2>` + (inner ? `<div class="host${isImg ? " host-img" : ""}">
+return repTagHTML() + `<h2 class="ex-title">${title}</h2>` + (inner ? `<div class="host${isImg ? " host-img" : ""}">
       <div class="host-fig${isImg ? " ci-host" : ""}">${fig}${isImg ? "" : `<img class="host-food" src="assets/gift-shawarma.png" alt="">`}</div>
       <div class="host-bubble">${inner}</div>
     </div>` : "");
@@ -6067,10 +6285,15 @@ const go = () => {
 if (req !== ttsReq) return;
 const src = audio ? `content/${COURSE_LANG}/audio/${audio}` : ttsFile(text, opts && opts.voice);
 if (!src || !ttsPlayer) { ttsFallback(text); return; }
-ttsPlayer.src = src;
+ttsPlayer.src = (window.HPack && HPack.get(src)) || src;
 ttsPlayer.volume = settings.voice / 100;
 currentAudio = ttsPlayer;
 ttsPlayer.play().catch(e => { if (req === ttsReq && !(e && e.name === "AbortError")) ttsFallback(text); });
+setTimeout(() => {
+if (req !== ttsReq || currentAudio !== ttsPlayer) return;
+if (ttsPlayer.currentTime > 0 || (!ttsPlayer.paused && ttsPlayer.readyState >= 3)) return;
+ttsPlayer.pause(); ttsFallback(text);
+}, 2000);
 };
 if (ttsIndex || audio) go(); else Promise.race([ttsReady, new Promise(r => setTimeout(r, 800))]).then(go);
 }
@@ -7221,7 +7444,8 @@ let must = boardMatters ? rel(bd) : null;
 sc.querySelectorAll(".q2-focus").forEach(el => { must = union(must, rel(el)); });
 const nEl = document.getElementById("q2Npc"), full = rel(nEl);
 if (!full) return { must, npc: null, head: null };
-const head = { l: full.l, r: full.r, t: full.t, b: full.t + (full.b - full.t) * 0.3 };
+const fh = full.b - full.t;
+const head = { l: full.l, r: full.r, t: full.t + fh * 0.11, b: full.t + fh * 0.3 };
 const npc = Object.assign({}, full);
 if (nEl.dataset.cut) npc.b = Math.max(head.b, Math.min(npc.b, +nEl.dataset.cut / 100));
 return { must, npc, head };
@@ -7240,14 +7464,17 @@ yTop += 6;
 const yBot = panel && panel.offsetHeight ? ch - panel.offsetHeight + PANEL_FADE : ch;
 const free = Math.max(60, yBot - yTop);
 const W0 = Math.max(cw, ch * 2 / 3);
-const sizeFor = (f) => {
+const sizeFor = (f, tight) => {
 const want = Math.min(free / (1.5 * Math.max(0.05, f.b - f.t)), cw / Math.max(0.05, f.r - f.l));
-return Math.min(W0, Math.max(cw, yBot / 1.5, want));
+return Math.min(W0, Math.max(tight ? cw * 0.8 : Math.max(cw, yBot / 1.5), want));
 };
 const P = focusParts(sc);
-const tries = [union(P.must, P.npc), union(P.must, P.head), P.must || P.head].filter(Boolean);
+const tries = (P.head ? [union(P.must, P.npc), union(P.must, P.head)] : [P.must]).filter(Boolean);
 let f = null, W = W0, fits = false;
-for (const c of tries) { f = c; W = sizeFor(c); fits = (c.b - c.t) * W * 1.5 <= free + 1; if (fits) break; }
+for (let i = 0; i < tries.length; i++) {
+const c = tries[i]; f = c; W = sizeFor(c, P.head && P.must && i === tries.length - 1);
+fits = (c.b - c.t) * W * 1.5 <= free + 1; if (fits) break;
+}
 const H = W * 1.5;
 let x, y;
 if (f) {
@@ -7255,8 +7482,10 @@ x = cw / 2 - (f.l + f.r) / 2 * W;
 y = fits ? (yTop + yBot) / 2 - (f.t + f.b) / 2 * H
 : yTop - f.t * H;
 } else { x = (cw - W) / 2; y = Math.min(0, (yTop + yBot) / 2 - H / 2); }
-x = Math.min(0, Math.max(cw - W, x));
-y = Math.min(Math.max(0, yTop - 50), Math.max(Math.min(0, yBot - H), y));
+x = W < cw ? (cw - W) / 2 : Math.min(0, Math.max(cw - W, x));
+let yMax = Math.max(0, yTop - 50);
+if (P.head && f && f.t <= P.head.t + 1e-6) yMax = Math.max(yMax, yTop - P.head.t * H);
+y = Math.min(yMax, Math.max(Math.min(0, yBot - H), y));
 const cam = [W, H, x, y].map(v => Math.round(v * 10) / 10).join();
 if (cam === lastCam && sc.style.width) return;
 lastCam = cam;
@@ -7697,6 +7926,7 @@ fetch(`content/${COURSE_LANG}/quests2/${id}.json`).then(r => r.json()).then(d =>
 if (my !== loadSeq || shown() !== from) return;
 qFile = id; Q = d; k = 0; placed = []; points = 0; mistakes = 0; voiceMiss = 0; curWho = ""; asked = new Set(); receiptExtra = null; receiptLines = null;
 quest = { id: "q-" + id, _ended: false };
+if (window.HPack) HPack.background(null, d.steps, false);
 shell();
 if (window.track) track("quest_start", "q-" + id);
 const panel = document.getElementById("q2Panel");
@@ -10915,6 +11145,22 @@ btn.remove(); say(err === "not-allowed" || err === "service-not-allowed" ? "Ми
 };
 }
 const plain = (s) => String(s || "").replace(/[֑-ׇ]/g, "").replace(/[?!.,״"׳']/g, "").trim();
+const pickG = (t, male) => String(t || "").replace(/\{m:([^}]*)\}/g, male ? "$1" : "").replace(/\{f:([^}]*)\}/g, male ? "" : "$1");
+function genderHTML(p) {
+const r = p && p._raw;
+if (!r) return "";
+const m = { he: pickG(r.he, true), tr: pickG(r.tr, true), ru: pickG(r.ru, true) }, f = { he: pickG(r.he, false), tr: pickG(r.tr, false), ru: pickG(r.ru, false) };
+if (m.he === f.he) return "";
+const me = profile && profile.gender === "f" ? "f" : "m";
+const esc = (s) => String(s).replace(/"/g, "&quot;");
+const fPart = (String(r.he).match(/\{f:([^}]*)\}/g) || []).join(" ").replace(/[֑-ׇ]/g, "");
+const toYou = p.to === "you" || /אַתָּה|אַתְּ|אתה/.test(r.he) || /(^|[\s{:])(את|לך|שלך|ממך|אותך|עלייך|עליך)(?=[\s}?!.,]|$)/.test(fPart) || /(^|[\s{:])ת\S+י(?=[\s}?!.,]|$)/.test(fPart);
+const who = (k) => toYou ? (k === "m" ? "Парню" : "Девушке") : (k === "m" ? "Говорит парень" : "Говорит девушка");
+const one = (x, k) => `<button type="button" class="cd-gf${k === me ? " me" : ""}" data-he="${esc(x.he)}">
+        <span class="cd-gf-who">${k === "m" ? "🙋‍♂️" : "🙋‍♀️"}<small>${who(k)}${k === me ? (toYou ? " · тебе" : " · ты") : ""}</small></span>
+        <b dir="rtl">${x.he}</b><span class="tr">${x.tr || ""}</span><span class="cd-gf-ru">${x.ru}</span></button>`;
+return `<div class="cd-gfs">${one(m, "m")}${one(f, "f")}</div>`;
+}
 window.showPhraseCard = function (ex) {
 const p = (lesson.phrases || [])[ex.phrase];
 if (!p) { goNext(); return; }
@@ -10942,6 +11188,7 @@ screen.innerHTML = `
           <div class="cd-ph-ru">${p.ru}</div>
           <button class="cd-say cd-pair-say" id="cd-say" aria-label="Послушать ещё раз">${SPK}</button>
         </div>
+        ${genderHTML(p)}
         ${parts.some(x => x.ru) ? `<div class="cd-ph-words" dir="rtl">${parts.map(x => `<span class="cd-ph-w"><b>${x.tok.replace(/[?!.,]/g, "")}</b><small dir="ltr">${x.ru || "…"}</small></span>`).join("")}</div>
         <div class="cd-pair-tip">Иврит читаем справа налево ← первое слово справа</div>` : `<div class="cd-pair-tip">Послушай и повтори вслух 🗣️</div>`}
         <div class="cd-btns" id="cd-btns"><button class="btn blue" id="cd-go">Понятно, дальше</button></div>
@@ -10949,6 +11196,7 @@ screen.innerHTML = `
 const sayIt = () => { speak(p.he, { audio: p.audio }); const b = document.getElementById("cd-say"); if (b) { b.classList.remove("ping"); void b.offsetWidth; b.classList.add("ping"); } };
 document.getElementById("cd-say").onclick = sayIt;
 document.getElementById("cd-pair").onclick = (e) => { if (!e.target.closest("#cd-say")) sayIt(); };
+document.querySelectorAll(".cd-gf").forEach(b => b.onclick = () => speak(b.dataset.he));
 setTimeout(sayIt, 350);
 document.getElementById("cd-go").onclick = function () {
 if (this.disabled) return; this.disabled = true;
@@ -11097,11 +11345,11 @@ data.newCount = n;
 else if (k >= 3) data.exercises = buildExercises(data, k - 2);
 if (k === 2) {
 const keep = data.exercises.filter(e => e.word == null || !isKnown(data.words[e.word]));
-if (keep.filter(e => e.word != null).length >= 4) data.exercises = keep;
+if (keep.filter(e => e.word != null).length >= 2) data.exercises = keep;
 }
 if (window.WordMarks && WordMarks.repeatFor) {
 WordMarks.repeatFor(data.words, 3).forEach((v, j) => {
-data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _rep: true });
+data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _rep: true, _from: v.from });
 const mp = data.exercises.findIndex(e => e.type === "match_pairs");
 const at = k <= 1 ? (mp >= 0 ? mp : data.exercises.length) : Math.min(data.exercises.length, 1 + j * 3);
 data.exercises.splice(at, 0, { type: j % 2 ? "listen" : "choose_translation", word: data.words.length - 1 });
@@ -11126,15 +11374,16 @@ const cut = (p) => Promise.race([p, new Promise(res => setTimeout(() => res([]),
 const extras = [];
 if (k >= 3) extras.push(cut(oldLessonWords(id, 2, data.words)).then(list => {
 list.forEach((v, j) => {
-data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true });
+data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true, _from: v._from });
 data.exercises.splice(Math.min(data.exercises.length, 2 + j * 4), 0, { type: j % 2 ? "choose_hebrew" : "listen", word: data.words.length - 1 });
 });
 }));
-if (k >= 2) extras.push(cut(knownPhrases(id, k === 2 ? 1 : 2, data.phrases)).then(list => {
+extras.push(cut(knownPhrases(id, k <= 1 ? 1 : k === 2 ? 2 : 3, data.phrases)).then(list => {
 data.phrases = data.phrases || [];
 list.forEach((p, j) => {
-data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true });
-const at = Math.min(data.exercises.length, Math.round(data.exercises.length * (j + 1) / (list.length + 1)));
+data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true, _from: p._from });
+const mp = data.exercises.findIndex(e => e.type === "match_pairs");
+const at = k <= 1 ? (mp >= 0 ? mp : data.exercises.length) : Math.min(data.exercises.length, Math.round(data.exercises.length * (j + 1) / (list.length + 1)));
 data.exercises.splice(at, 0, { type: "build_phrase", phrase: data.phrases.length - 1 });
 });
 }));
@@ -11150,7 +11399,7 @@ const out = [], seenRu = new Set((curWords || []).map(w => w.ru));
 for (const l of ls) {
 if (!l || out.length >= n) continue;
 const pool = shuf(l.words.slice(0, l.newCount || l.words.length)).filter(w => !isKnown(w) && !/\{[mf]:/.test(w.ru || "") && !seenRu.has(w.ru));
-if (pool.length) { out.push(pool[0]); seenRu.add(pool[0].ru); }
+if (pool.length) { out.push(Object.assign({}, pool[0], { _from: g(l.title || "") })); seenRu.add(pool[0].ru); }
 }
 return out;
 });
@@ -11158,20 +11407,23 @@ return out;
 function knownPhrases(cur, n, curPhrases) {
 const marks = store.get("wordMarks", {});
 const known = Object.keys(marks).filter(k => marks[k] === "k");
-if (!known.length) return Promise.resolve([]);
 const one = new Set(known.filter(k => !k.includes(" "))), many = known.filter(k => k.includes(" "));
 const clean = (he) => strip(g(he || "")).replace(/[?!.,״"׳']/g, "").replace(/\s+/g, " ").trim();
 const hasKnown = (he) => { const s = clean(he);
 return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); };
 const here = new Set((curPhrases || []).map(p => clean(p.he)));
-const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)).slice(0, 8);
+const lv = (x) => +(String(x).split("-")[1] || 0), L = lv(cur);
+const near = (x) => lv(x) === L ? 0 : lv(x) === L - 1 ? 1 : 2;
+const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)).sort((a, b) => near(a) - near(b)).slice(0, 8);
 if (!ids.length) return Promise.resolve([]);
+const short = (p) => clean(p.he).split(" ").length <= 5;
 return Promise.all(ids.map(x => getLesson(x).catch(() => null))).then(ls => {
 const out = [];
-for (const l of ls) {
-if (!l || out.length >= n) continue;
-const p = shuf(l.phrases || []).find(p => p && p.he && !here.has(clean(p.he)) && hasKnown(p.he));
-if (p) { out.push(p); here.add(clean(p.he)); }
+for (const pass of [1, 2]) for (let i = 0; i < ls.length; i++) {
+const l = ls[i];
+if (!l || out.length >= n || (pass === 2 && near(ids[i]) === 2)) continue;
+const p = shuf(l.phrases || []).find(p => p && p.he && short(p) && !here.has(clean(p.he)) && (pass === 2 || hasKnown(p.he)));
+if (p) { out.push(Object.assign({}, p, { _from: g(l.title || "") })); here.add(clean(p.he)); }
 }
 return out;
 });
@@ -11330,7 +11582,10 @@ function set(w, m) {
 const s = all(), k = norm(w.he);
 if (!k) return;
 if (m === "k") s[k] = "k";
-else if (m === "r") s[k] = { m: "r", he: w.he, tr: w.tr, ru: w.ru, audio: w.audio || undefined };
+else if (m === "r") {
+const old = s[k] && s[k].from, cur = typeof lesson !== "undefined" && lesson && !lesson.review && !lesson.practice ? lesson.title : "";
+s[k] = { m: "r", he: w.he, tr: w.tr, ru: w.ru, audio: w.audio || undefined, from: w._from || old || cur || undefined };
+}
 else delete s[k];
 store.set(KEY, s);
 }
@@ -11375,17 +11630,21 @@ if (!list.length) return;
 const missed = l._missed || {};
 if (!l._wmAuto) { l._wmAuto = true;
 list.forEach(x => { if (missed[x.i]) { if (!repeat(x.w)) set(x.w, "r"); } else if ((l.id === "repeat" || x.w._rep) && repeat(x.w)) set(x.w, ""); }); }
+const isRep = (x) => x.w._rep || x.w._old;
+const own = list.filter(x => !isRep(x)), rep = list.filter(isRep);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const row = (x) => {
 const m = get(x.w);
 return `<div class="wm-row" data-i="${x.i}">
-        <div class="wm-w"><b dir="rtl">${x.w.he}</b><span>${x.w.ru}</span></div>
+        <div class="wm-w"><b dir="rtl">${x.w.he}</b><span>${x.w.ru}</span>${x.w._from ? `<span class="wm-from">из урока «${esc(typeof g === "function" ? g(x.w._from) : x.w._from)}»</span>` : ""}</div>
         <button class="wm-b ok${m === "k" ? " on" : ""}" data-m="k">✓ Запомнил${typeof g === "function" ? g("{m:}{f:а}") : ""}</button>
         <button class="wm-b rep${m === "r" ? " on" : ""}" data-m="r">🔁 Повторить</button>
       </div>`;
 };
 el.innerHTML = `<div class="wm-h">Какие слова ты уже запомнил${typeof g === "function" ? g("{m:}{f:а}") : ""}?</div>
-      <div class="wm-sub">«Запомнил» — больше не будем их гонять. «Повторить» — вернутся в следующих уроках и в «🔁 Повтори слова».</div>
-      <div class="wm-list">${list.map(row).join("")}</div>
+      <div class="wm-sub">«Запомнил${typeof g === "function" ? g("{m:}{f:а}") : ""}» — больше не будем их гонять. «Повторить» — вернутся в следующих уроках и в «🔁 Повтори слова».</div>
+      <div class="wm-list">${own.map(row).join("")}</div>
+      ${rep.length ? `<div class="wm-h2">🔁 Повторяли из прошлых уроков</div><div class="wm-list">${rep.map(row).join("")}</div>` : ""}
       <button class="wm-all" id="wmAll">✓ Запомнил${typeof g === "function" ? g("{m:}{f:а}") : ""} все</button>`;
 el.hidden = false;
 const paint = (r, m) => r.querySelectorAll(".wm-b").forEach(b => b.classList.toggle("on", b.dataset.m === m));
@@ -12583,8 +12842,15 @@ const CAT = [
 { id: "nick_coupon", kind: "nick_coupon", name: "Купон «редкий ник»", ic: "🏷", price: { gems: 300 } },
 { id: "nick_slot", kind: "nick_slot", name: "Ещё одно место под ник", ic: "➕", price: { gems: 100 } },
 { id: "freeze", kind: "freeze", name: "Заморозка серии", ic: "❄️", price: { bur: 150 } },
-{ id: "hearts", kind: "hearts", name: "Полные сердечки", ic: "❤️", price: { bur: 300 } }
+{ id: "hearts", kind: "hearts", name: "Полные сердечки", ic: "❤️", price: { bur: 300 } },
+{ id: "look_7", kind: "look", look: 7, name: "Спорт", ic: "🏃", price: { bur: 1200 }, alt: { gems: 40 } },
+{ id: "look_10", kind: "look", look: 10, name: "Лето", ic: "🏖", price: { bur: 1200 }, alt: { gems: 40 } },
+{ id: "look_6", kind: "look", look: 6, name: "Праздник", ic: "🎉", price: { bur: 3000 }, alt: { gems: 100 }, rare: true },
+{ id: "look_8", kind: "look", look: 8, name: "Зима", ic: "❄️", price: { bur: 3000 }, alt: { gems: 100 }, rare: true },
+{ id: "look_9", kind: "look", look: 9, name: "Ханукальный свитер", ic: "🕎", price: { bur: 0 }, event: "hanukkah" },
+{ id: "double_bur", kind: "boost", name: "Двойные бурекасы", ic: "⚡", price: { gems: 60 } }
 ];
+const BOOST_DAY = 864e5, BOOST_DAYS = 7, BOOST_MAX = 28;
 CAT.forEach(x => { if (["frame", "color", "badge"].includes(x.kind)) x.rare = (x.price.gems || 0) > 80; });
 const PACKS = [{ id: "g100", stars: 50, gems: 100 }, { id: "g350", stars: 150, gems: 350 }, { id: "g1000", stars: 400, gems: 1000 }];
 const BY_ID = Object.fromEntries(CAT.map(x => [x.id, x]));
@@ -12596,19 +12862,24 @@ let items = CAT, packs = PACKS;
 if (c && typeof c === "object" && !Array.isArray(c) && Object.keys(c).length) {
 items = Object.entries(c).filter(([id, v]) => v && typeof v === "object" && /^[a-z0-9_]{1,32}$/.test(id) && !HIDDEN.includes(id)).map(([id, v]) => {
 const base = BY_ID[id] || {};
-const kind = v.slot || (v.kind === "chest" ? "chest" : base.kind || id);
+const kind = v.slot || (v.kind === "chest" ? "chest" : v.kind === "look" || v.kind === "boost" ? v.kind : base.kind || id);
 const price = v.cur && v.price != null ? { [v.cur === "gems" ? "gems" : "bur"]: +v.price } : base.price || {};
-const rare = ["frame", "color", "badge"].includes(kind) && (price.gems || 0) > 80;
-return Object.assign({}, base, { id, kind, price, rare, name: base.name || String(v.name || id), ic: base.ic || v.icon, event: base.event || (v.event ? String(v.event) : undefined),
+const rare = ["frame", "color", "badge"].includes(kind) ? (price.gems || 0) > 80 : !!(base.rare || v.tier === "epic" || v.tier === "legendary");
+const lk = kind === "look" ? (base.look || +(/^look_(\d{1,2})$/.exec(id) || [])[1] || 0) : undefined;
+if (kind === "look" && !(lk >= 1 && lk <= 10)) return null;
+return Object.assign({}, base, { id, kind, price, rare, name: base.name || String(v.name || id).replace(/^Образ «(.+)»$/, "$1"), ic: base.ic || v.icon, event: base.event || (v.event ? String(v.event) : undefined),
+look: lk, alt: v.gems != null ? { gems: +v.gems } : (v.kind ? undefined : base.alt),
+need: v.need && typeof v.need === "object" ? v.need : undefined,
 gives: base.gives || (kind === "chest" ? (/big/.test(id) ? "big" : "chest") : undefined) });
-});
+}).filter(Boolean);
 }
 if (pk && typeof pk === "object" && !Array.isArray(pk) && Object.keys(pk).length)
 packs = Object.entries(pk).map(([id, v]) => ({ id, stars: +v.stars, gems: +v.gems })).sort((a, b) => a.stars - b.stars);
 return { items, packs };
 }
 const itemById = (id) => catalog().items.find(x => x.id === id) || BY_ID[id];
-const priceText = (p) => p.gems != null ? `${p.gems} 💎` : p.bur != null ? `${p.bur} 🥐` : "";
+const num = (n) => (+n || 0).toLocaleString("ru-RU");
+const priceText = (p) => p.gems != null ? `${num(p.gems)} 💎` : p.bur != null ? `${num(p.bur)} 🥐` : "";
 function me() { return store.get("eco", null); }
 function setMe(m) {
 if (!m || typeof m !== "object") return;
@@ -12619,6 +12890,9 @@ chests: Array.isArray(m.chests) ? m.chests.filter(x => x && x.id != null) : [],
 inv: { items: (m.inv && Array.isArray(m.inv.items)) ? m.inv.items.map(String) : [], equip: (m.inv && m.inv.equip) || {} },
 nick_coupons: Math.max(0, +m.nick_coupons || 0),
 daily_ready: !!m.daily_ready, catalog: m.catalog || (old && old.catalog) || null, packs: m.packs || (old && old.packs) || null,
+boost_until: Math.max(0, +m.boost_until || 0),
+exchange: m.exchange && typeof m.exchange === "object" ? { bur: +m.exchange.bur || 1000, gems: +m.exchange.gems || 10, week: +m.exchange.week || 20,
+left: Math.max(0, +m.exchange.left || 0), wait: Math.max(0, +m.exchange.wait || 0) } : null,
 cost: (m.minigame_cost && +m.minigame_cost.wheel) || (old && old.cost) || MINIGAME_PRICE, t: Date.now()
 };
 Object.keys(clean.inv.equip).forEach(k => { if (!clean.inv.equip[k]) delete clean.inv.equip[k]; });
@@ -12664,8 +12938,8 @@ if (r.error === "not_enough") return { need: +r.need || Math.max(1, cost() - bur
 if (r.error) return { error: r.error };
 return { ok: true };
 }
-async function buy(item) {
-const r = await call("/buy", { item });
+async function buy(item, pay) {
+const r = await call("/buy", pay === "gems" ? { item, pay } : { item });
 if (!r.error && r.apply && r.apply.type) applyPerk(r.apply.type);
 return r;
 }
@@ -12787,24 +13061,28 @@ const on = v.querySelector("#shTabs .on"); if (on && on.scrollIntoView) on.scrol
 const body = v.querySelector("#shBody");
 ({ chests: tabChests, skins: tabSkins, nicks: tabNicks, useful: tabUseful, gems: tabGems })[tab](body);
 }
-function buyBtn(it, label) {
-const can = it.price.gems != null ? gems() >= it.price.gems : bur() >= (it.price.bur || 0);
-return `<button class="sh-buy${can ? "" : " poor"}" data-buy="${esc(it.id)}">${label || priceText(it.price)}</button>`;
+const payPrice = (it, pay) => pay === "gems" && it.alt ? it.alt : it.price;
+function buyBtn(it, label, pay) {
+const p = payPrice(it, pay), can = p.gems != null ? gems() >= p.gems : bur() >= (p.bur || 0);
+return `<button class="sh-buy${can ? "" : " poor"}${pay === "gems" ? " alt" : ""}" data-buy="${esc(it.id)}"${pay === "gems" ? ' data-pay="gems"' : ""}>${label || priceText(p)}</button>`;
 }
-function bindBuy(body) {
-body.querySelectorAll("[data-buy]").forEach(b => b.onclick = async () => {
+async function buyTap(b, done) {
 const it = catalog().items.find(x => x.id === b.dataset.buy); if (!it) return;
-const p = it.price, short = p.gems != null ? p.gems - gems() : (p.bur || 0) - bur();
+const pay = b.dataset.pay || "", p = payPrice(it, pay), short = p.gems != null ? p.gems - gems() : (p.bur || 0) - bur();
 if (short > 0) { needSheet(p.gems != null ? "gems" : "bur", short); return; }
 if (!b.classList.contains("confirm")) { b.classList.add("confirm"); b.textContent = `Купить за ${priceText(p)}?`; vibrate("light"); return; }
 b.disabled = true; b.textContent = "…";
-const r = await buy(it.id);
-if (r.error === "not_enough") { renderShop(); needSheet(r.cur === "gems" ? "gems" : "bur", +r.need || 1); return; }
-if (r.error) { showToast(r.error); vibrate("error"); renderShop(); return; }
+const r = await buy(it.id, pay);
+const back = done || (() => renderShop());
+if (r.error === "not_enough") { back(r); needSheet(r.cur === "gems" ? "gems" : "bur", +r.need || 1); return; }
+if (r.error) { showToast(r.error); vibrate("error"); back(r); return; }
 vibrate("success"); playSound("right");
-toast(it.kind === "chest" ? "🎁 Сундук в очереди!" : `✅ ${it.name}`);
-renderShop();
-});
+toast(it.kind === "chest" ? "🎁 Сундук в очереди!" : it.kind === "look" ? `✅ Образ «${it.name}» твой!` : it.kind === "boost" ? "⚡ Двойные бурекасы включены!" : `✅ ${it.name}`);
+if (it.kind === "look" && window.HAnim) HAnim.confetti({ size: "big" });
+back(r);
+}
+function bindBuy(body) {
+body.querySelectorAll("[data-buy]").forEach(b => b.onclick = () => buyTap(b));
 }
 function msToMskMidnight() {
 const now = Date.now(), msk = now + 3 * 3600e3, d = new Date(msk);
@@ -12850,6 +13128,17 @@ let svg = "🙂";
 try { if (window.HirbisAvatar && typeof myAvatar === "function") svg = HirbisAvatar.svg(myAvatar(), { view: "head" }); } catch (e) {}
 return `<span class="sk-ava${frame ? " sk-f-" + frame : ""}" style="width:${size}px;height:${size}px">${svg}</span>`;
 }
+const myHero = () => { try { const a = typeof myAvatar === "function" ? myAvatar() : null; return a && a.hero ? a : null; } catch (e) { return null; } };
+const hasLook = (it) => { const l = (((me() || {}).inv || {}).items) || []; return l.includes(it.id) || (it.look === 9 && l.includes("badge_hanukkah")); };
+const needText = (n) => n.streak ? `Нужна серия ${+n.streak} дней 🔥` : n.done ? (/^exam-/.test(n.done) ? "Сначала сдай экзамен главы 🎓" : "Сначала пройди нужный урок") : "";
+function wearLook(k) {
+const a = myHero();
+if (!a || typeof profile === "undefined" || !profile) { showToast("Сначала выбери героя: на главной «Мой герой»"); return false; }
+a.look = k; profile.avatar = a; store.set("profile", profile);
+if (typeof updateHeroCard === "function") updateHeroCard();
+if (k) toast("✅ Образ надет!");
+return true;
+}
 function tabSkins(body) {
 const m = me() || { inv: { items: [], equip: {} } }, inv = m.inv || { items: [], equip: {} }, eq = inv.equip || {};
 const items = catalog().items, name = (typeof profile !== "undefined" && profile && profile.name) || "Ты";
@@ -12863,10 +13152,24 @@ return `<div class="sk-tile${on ? " on" : ""}${it.rare ? " rare" : ""}">${it.rar
 };
 const group = (kind, title) => { const l = items.filter(x => x.kind === kind && (!x.event || owned(x.id))); return l.length ? `<div class="sh-h">${title}</div><div class="sk-grid">${l.map(tile).join("")}</div>` : ""; };
 const badge = eq.badge && BY_ID[eq.badge] ? BY_ID[eq.badge].ic : "";
+const hero = myHero();
+const lookTile = (it) => {
+const have = hasLook(it), on = have && hero && hero.look === it.look;
+let prev = `<span class="sk-bigb">${it.ic || "🧥"}</span>`;
+try { if (hero && window.HirbisAvatar) prev = HirbisAvatar.svg(Object.assign({}, hero, { look: it.look }), { hero: true }); } catch (e) {}
+const btns = have ? `<button class="sh-buy ${on ? "poor" : "go"}" data-look="${on ? 0 : it.look}">${on ? "Снять" : "Надеть"}</button>`
+: it.need ? `${buyBtn(it)}<small class="sk-need">${esc(needText(it.need))}</small>` : buyBtn(it) + (it.alt ? buyBtn(it, null, "gems") : "");
+return `<div class="sk-tile sk-lk${on ? " on" : ""}${it.rare ? " rare" : ""}">${it.rare ? `<i class="sk-rare">редкий</i>` : it.event ? `<i class="sk-rare">ивент</i>` : ""}
+        <div class="sk-prev sk-lkp">${prev}</div><div class="sk-n">${esc(it.name)}</div>${btns}</div>`;
+};
+const lookList = items.filter(x => x.kind === "look" && (!x.event || hasLook(x)));
 body.innerHTML = `
       <div class="sk-me">${myHead(76, eq.frame)}<div><span class="sk-name${eq.color ? " sk-c-" + esc(eq.color) : ""}">${esc(name)}</span>${badge ? ` <span class="sk-badge">${badge}</span>` : ""}<small>Так тебя видят друзья</small></div></div>
+      ${lookList.length ? `<div class="sh-h">🧥 Образы героя</div><div class="sk-grid">${lookList.map(lookTile).join("")}</div>
+        <div class="sh-note">Образ подходит любому твоему герою. За 🥐 — копишь уроками, за 💎 — сразу.</div>` : ""}
       ${group("frame", "🖼 Рамки")}${group("color", "🎨 Цвет ника")}${group("badge", "🏅 Значок у ника")}
       <div class="sh-note">Скины покупаются за 💎 или выпадают из сундуков.</div>`;
+body.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { if (wearLook(+b.dataset.look)) { vibrate("light"); renderShop(); } });
 body.querySelectorAll("[data-eq]").forEach(b => b.onclick = async () => {
 const on = (eq[b.dataset.eq] === b.dataset.id);
 b.disabled = true;
@@ -12890,12 +13193,29 @@ function tabUseful(body) {
 const items = catalog().items, it = (id) => items.find(x => x.id === id);
 const fr = typeof streakInfo === "function" ? (streakInfo() || {}).freezes : null;
 const hn = window.Hearts ? Hearts.n() : null;
-const f = it("freeze"), h = it("hearts");
+const f = it("freeze"), h = it("hearts"), bo = it("double_bur");
+const m = me() || {}, bu = (+m.boost_until || 0) * 1000, act = bu > Date.now(), x = m.exchange;
+const dt = (ms) => new Date(ms).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+const maxed = act && bu + BOOST_DAYS * BOOST_DAY > Date.now() + BOOST_MAX * BOOST_DAY;
+const dn = (n) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? "день" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "дня" : "дней"; };
 body.innerHTML = `
+      ${bo ? `<div class="sh-item big${act ? " sh-on" : ""}"><div class="sh-ic">⚡</div><div class="sh-tx"><b>Двойные бурекасы · 7 дней</b><small>${act ? `Включено до ${dt(bu)} · ` : ""}За учёбу 🥐 в 2 раза больше</small></div>${maxed ? `<span class="sh-buy poor">Максимум</span>` : buyBtn(bo, act ? `+7 дней · ${priceText(bo.price)}` : null)}</div>` : ""}
+      ${x ? `<div class="sh-item big"><div class="sh-ic">🔄</div><div class="sh-tx"><b>Обмен ${num(x.bur)} 🥐 → ${x.gems} 💎</b><small>${x.wait ? `Откроется через ${x.wait} ${dn(x.wait)}` : x.left ? `На этой неделе можно ещё ${x.left} 💎` : "На этой неделе уже всё — новая неделя с понедельника"}</small></div>${x.wait ? `<span class="sh-buy poor">🔒</span>` : !x.left ? `<span class="sh-buy poor">✓</span>` : `<button class="sh-buy${bur() >= x.bur ? "" : " poor"}" id="shExch">${num(x.bur)} 🥐</button>`}</div>` : ""}
       ${f ? `<div class="sh-item big"><div class="sh-ic">❄️</div><div class="sh-tx"><b>Заморозка серии</b><small>Пропустишь день — серия не сгорит${fr != null ? ` · есть: ${fr} из ${MAX_FREEZES}` : ""}</small></div>${fr != null && fr >= MAX_FREEZES ? `<span class="sh-buy poor">Максимум</span>` : buyBtn(f)}</div>` : ""}
       ${h ? `<div class="sh-item big"><div class="sh-ic">❤️</div><div class="sh-tx"><b>Полные сердечки</b><small>Сразу ${(window.Hearts && Hearts.MAX) || 10} ❤️${hn != null ? ` · сейчас: ${hn === Infinity ? "∞" : hn}` : ""}</small></div>${hn === Infinity || hn >= ((window.Hearts && Hearts.MAX) || 10) ? `<span class="sh-buy poor">Уже полные</span>` : buyBtn(h)}</div>` : ""}
-      <div class="sh-note">🥐 бурекасы дают за уроки: 1 очко = 1 🥐.</div>`;
+      <div class="sh-note">🥐 бурекасы дают за уроки: 1 очко = ${act ? `2 🥐 (ускоритель до ${dt(bu)})` : "1 🥐"}.${x ? "<br>Обратно 💎 в 🥐 не меняются." : ""}</div>`;
 bindBuy(body);
+const ex = body.querySelector("#shExch");
+if (ex) ex.onclick = async () => {
+if (bur() < x.bur) { needSheet("bur", x.bur - bur()); return; }
+if (!ex.classList.contains("confirm")) { ex.classList.add("confirm"); ex.textContent = `Поменять на ${x.gems} 💎?`; vibrate("light"); return; }
+ex.disabled = true; ex.textContent = "…";
+const r = await call("/exchange", { gems: x.gems });
+if (r.error === "not_enough") { renderShop(); needSheet("bur", +r.need || 1); return; }
+if (r.error) { showToast(r.error); vibrate("error"); renderShop(); return; }
+vibrate("success"); playSound("right"); toast(`💎 +${x.gems}!`);
+renderShop();
+};
 }
 function tabGems(body) {
 const packs = catalog().packs;
@@ -12928,7 +13248,7 @@ s.id = "mgNeed";
 const isGem = cur === "gems";
 s.innerHTML = `<div class="mg-sheet">
         <div class="mg-need-bird" id="mgNeedBird"></div>
-        <div class="mg-need-h">Нужно ещё ${n} ${isGem ? "💎" : burWord(n)}</div>
+        <div class="mg-need-h">Нужно ещё ${num(n)} ${isGem ? "💎" : burWord(n)}</div>
         <div class="mg-need-sub">${isGem ? "💎 есть в сундуках и в магазине" : "Пройди урок — и 🥐 появятся"}</div>
         <button class="btn blue" id="mgNeedGo">${isGem ? "💎 Получить" : "🎯 К урокам"}</button>
         <button class="btn ghost" id="mgNeedNo">Позже</button></div>`;
@@ -12964,7 +13284,8 @@ lessonsDone().forEach(id => { if (!s.seenL.includes(id)) { s.seenL.push(id); s.c
 const hk = Object.assign({}, ((store.get("hanukkah", {}) || {}).c) || {}, ((store.get("hk_test", {}) || {}).c) || {});
 s.hkSeen = s.hkSeen || [];
 Object.keys(hk).forEach(d => { if (/^2026-12-(0[4-9]|1[01])$/.test(d) && !s.hkSeen.includes(d)) { s.hkSeen.push(d); s.bonus += 50; } });
-if (s.hkSeen.length >= 8 && !s.hkDone) { s.hkDone = 1; s.chests.push({ id: s.next++, kind: "hanukkah", src: "event", at: Date.now() / 1e3 }); if (!s.items.includes("badge_hanukkah")) s.items.push("badge_hanukkah"); }
+if (s.hkSeen.length >= 8 && !s.hkDone) { s.hkDone = 1; s.chests.push({ id: s.next++, kind: "hanukkah", src: "event", at: Date.now() / 1e3 }); ["badge_hanukkah", "look_9"].forEach(k => { if (!s.items.includes(k)) s.items.push(k); }); }
+if (!s.created) s.created = Date.now() / 1e3;
 questsDone().forEach(id => { if (!s.seenQ.includes(id)) { s.seenQ.push(id); s.chests.push({ id: s.next++, kind: "big", src: "level", at: Date.now() / 1e3 }); } });
 return s;
 }
@@ -12972,10 +13293,16 @@ const save = (s) => store.set(K, s);
 const legacy = () => Number(store.get("wallet_spent", 0)) || 0;
 const burOf = (s) => Math.max(0, earned() - legacy() - s.spent + s.bonus);
 const SRV_CAT = Object.fromEntries(CAT.map(x => [x.id, Object.assign({ name: x.name, icon: x.ic || "", cur: x.price.gems != null ? "gems" : "bur", price: x.price.gems != null ? x.price.gems : x.price.bur },
-["frame", "color", "badge"].includes(x.kind) ? { slot: x.kind } : { kind: x.kind === "chest" ? "chest" : /nick/.test(x.kind) ? "nick" : "perk" })]));
+["frame", "color", "badge"].includes(x.kind) ? { slot: x.kind }
+: x.kind === "look" || x.kind === "boost" ? Object.assign({ kind: x.kind }, x.alt ? { gems: x.alt.gems } : {}, x.event ? { event: x.event } : {}, x.rare ? { tier: "epic" } : {})
+: { kind: x.kind === "chest" ? "chest" : /nick/.test(x.kind) ? "nick" : "perk" })]));
+const weekMsk = () => { const d = new Date(Date.now() + 3 * 3600e3), m = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5); return m.toISOString().slice(0, 10); };
+const exch = (s) => { const rest = 7 * 86400 - (Date.now() / 1e3 - (s.created || 0)); return { bur: 1000, gems: 10, week: 20,
+left: Math.max(0, 20 - (s.exW === weekMsk() ? s.exG || 0 : 0)), wait: rest > 0 ? Math.ceil(rest / 86400) : 0 }; };
 const SRV_PACKS = Object.fromEntries(PACKS.map(p => [p.id, { stars: p.stars, gems: p.gems }]));
 const eco = (s) => ({ bur: burOf(s), gems: s.gems, nick_coupons: s.coupons || 0, daily_ready: s.daily !== mskDay(), chests: s.chests,
-inv: { items: s.items, equip: Object.assign({ frame: "", color: "", badge: "" }, s.equip) }, catalog: SRV_CAT, packs: SRV_PACKS, minigame_cost: { wheel: MINIGAME_PRICE } });
+inv: { items: s.items, equip: Object.assign({ frame: "", color: "", badge: "" }, s.equip) }, catalog: SRV_CAT, packs: SRV_PACKS, minigame_cost: { wheel: MINIGAME_PRICE },
+boost_until: (s.boost || 0) > Date.now() / 1e3 ? s.boost : 0, exchange: exch(s) });
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = (l) => l[Math.floor(Math.random() * l.length)];
 const ORDER = ["rare", "super", "epic", "mythic", "legendary"], UP = { rare: .5, super: .4, epic: .3, mythic: .4 };
@@ -13018,10 +13345,16 @@ case "/buy": {
 const it = BY_ID[b.item]; if (!it) return out({ error: "Такого товара нет" });
 if (it.event) return out({ error: "Это награда ивента — её не купить 🙂" });
 if (["frame", "color", "badge"].includes(it.kind) && s.items.includes(it.id)) return out({ error: "Это уже твоё 🙂" });
-if (it.price.gems != null) { if (s.gems < it.price.gems) return short("gems", it.price.gems); s.gems -= it.price.gems; }
-else { if (burOf(s) < it.price.bur) return short("bur", it.price.bur); s.spent += it.price.bur; }
+if (it.kind === "look" && s.items.includes(it.id)) return out({ error: "Этот образ уже твой 🙂" });
+let p = it.price;
+if (it.kind === "look" && b.pay === "gems") { if (!it.alt) return out({ error: "Этот образ — только за бурекасы 🥐" }); p = it.alt; }
+const now = Date.now() / 1e3;
+if (it.kind === "boost" && (s.boost || 0) + 7 * 86400 > now + 28 * 86400) return out({ error: "Ускоритель и так включён надолго — больше 28 дней вперёд нельзя 🙂" });
+if (p.gems != null) { if (s.gems < p.gems) return short("gems", p.gems); s.gems -= p.gems; }
+else { if (burOf(s) < p.bur) return short("bur", p.bur); s.spent += p.bur; }
 let apply = {};
-if (it.kind === "chest") s.chests.push({ id: s.next++, kind: it.gives, src: "shop", at: Date.now() / 1e3 });
+if (it.kind === "boost") s.boost = Math.max(now, s.boost || 0) + 7 * 86400;
+else if (it.kind === "chest") s.chests.push({ id: s.next++, kind: it.gives, src: "shop", at: Date.now() / 1e3 });
 else if (it.kind === "nick_coupon") s.coupons = (s.coupons || 0) + 1;
 else if (it.kind === "freeze" || it.kind === "hearts") apply = { type: it.kind };
 else if (it.kind !== "nick_slot") s.items.push(it.id);
@@ -13033,6 +13366,17 @@ if (b.item) s.equip[b.slot] = b.item; else delete s.equip[b.slot];
 return out({ ok: true });
 }
 case "/spend": if (burOf(s) < MINIGAME_PRICE) return short("bur", MINIGAME_PRICE); s.spent += MINIGAME_PRICE; return out({ ok: true });
+case "/exchange": {
+const x = exch(s), n = Math.floor(+b.gems || 0);
+if (x.wait) return out({ error: `Обмен откроется через ${x.wait} дн. после начала учёбы 🙂` });
+if (n <= 0 || n % 10) return out({ error: "Меняем по 10 💎" });
+if (n > x.left) return out({ error: `На этой неделе можно ещё ${x.left} 💎. Новая неделя — с понедельника` });
+const c = n / 10 * 1000;
+if (burOf(s) < c) return short("bur", c);
+const wk = weekMsk();
+s.exG = (s.exW === wk ? s.exG || 0 : 0) + n; s.exW = wk; s.spent += c; s.gems += n;
+return out({ ok: true });
+}
 case "/gems_invoice": return { error: "Оплата работает в приложении Hirbis в Telegram" };
 default: return { error: "not found" };
 }
@@ -13046,7 +13390,8 @@ store.set = (k, v) => {
 origSet(k, v);
 if (k === "done" || k === "hanukkah" || k === "hk_test" || /^quest_q-/.test(k) || /^points_/.test(k)) { clearTimeout(rt); rt = setTimeout(refresh, live() ? 5000 : 400); }
 };
-const Eco = window.Eco = { me, refresh, spend, buy, open, equip, daily, bur, gems, chipsHTML, paint, openShop, needSheet, burWord, skin, catalog, RAR, KIND, PRICE: MINIGAME_PRICE, _quiet: false, mock: Mock };
+const Eco = window.Eco = { me, refresh, spend, buy, open, equip, daily, bur, gems, chipsHTML, paint, openShop, needSheet, burWord, skin, catalog, RAR, KIND, PRICE: MINIGAME_PRICE, _quiet: false, mock: Mock,
+buyBtn, buyTap, hasLook, priceText };
 const card = document.getElementById("go-shop");
 if (card) card.onclick = () => openShop("chests");
 const prevToday = window.updateToday;
@@ -13514,6 +13859,7 @@ onPeak: () => { if (typeof playSound === "function") playSound("pop"); } }); }, 
 }
 if (curId) store.set("pathCur", curId);
 }
+if (window.HPack && nextIdx >= 0) lvl.lessons.slice(nextIdx, nextIdx + 2).forEach(id => HPack.warmLesson(id));
 pathView.querySelectorAll(".p-node").forEach(b => b.onclick = () => {
 if (b.classList.contains("locked")) { showToast("Сначала пройди предыдущий урок"); vibrate("warning"); return; }
 const id = b.dataset.lesson;

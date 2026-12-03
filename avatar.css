@@ -222,3 +222,12 @@
 .ci.ci-surprised { animation: ciSurp .6s cubic-bezier(.3, 1.6, .5, 1) both !important; }
 @keyframes ciSurp { 0% { transform: none; } 30% { transform: translateY(-10px) scale(.96, 1.06); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .ci, .host-fig .ci, .talking .ci, .act-talk .ci, .act-cheer .ci, .act-oops .ci, .act-think .ci, .act-wave .ci, .act-thumb .ci, .act-eat .ci { animation: none !important; } }
+/* 03.12 — примерка и покупка закрытого образа прямо в «Выбери героя» */
+.hp-look.try { border-color: #8b5cf6; box-shadow: 0 0 0 3px rgba(139, 92, 246, .25); }
+.hp-buyp { position: sticky; bottom: 0; z-index: 1; background: var(--bg); padding: 8px 0 2px; }
+.hp-buyt { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.hp-buyt b { font-size: 17px; }
+.hp-buyt small { font-size: 13px; color: var(--hint, #888); }
+.hp-buyb { display: flex; gap: 8px; }
+.hp-buyb .sh-buy { flex: 1; min-width: 0; padding: 13px 8px; font-size: 16px; }
+.hp-cancel { margin-top: 2px; min-height: 40px; padding: 10px 18px; background: none; border: 0; color: var(--hint, #888); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }

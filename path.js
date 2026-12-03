@@ -206,6 +206,8 @@ function renderPath() {
     }
     if (curId) store.set("pathCur", curId);
   }
+  // 03.12: следующий урок (и тот, что после него) тихо скачивается в телефон, пока игрок смотрит на дорожку (pack.js)
+  if (window.HPack && nextIdx >= 0) lvl.lessons.slice(nextIdx, nextIdx + 2).forEach(id => HPack.warmLesson(id));
 
   pathView.querySelectorAll(".p-node").forEach(b => b.onclick = () => {
     if (b.classList.contains("locked")) { showToast("Сначала пройди предыдущий урок"); vibrate("warning"); return; }

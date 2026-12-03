@@ -109,6 +109,10 @@ def db():
     wcols = [x[1] for x in c.execute("PRAGMA table_info(wallets)")]
     if "ready" not in wcols:                      # 1 = кошелёк заведён как надо; 0 = его создал бот при оплате 💎 (eco_row доделает)
         c.execute("ALTER TABLE wallets ADD COLUMN ready INTEGER DEFAULT 1")
+    # 03.12: «Двойные бурекасы» (до какого времени) и обмен 🥐 → 💎 (неделя и сколько 💎 уже наменяно за неё)
+    for col, decl in (("boost_until", "REAL DEFAULT 0"), ("exch_week", "TEXT DEFAULT ''"), ("exch_gems", "INTEGER DEFAULT 0")):
+        if col not in wcols:
+            c.execute(f"ALTER TABLE wallets ADD COLUMN {col} {decl}")
     if first_eco:
         # кошельки, заведённые до защиты от накрутки: уже пройденное и сегодняшние/вчерашние очки — засчитаны (без сундуков задним числом)
         for (wid,) in c.execute("SELECT tg_id FROM wallets").fetchall():
@@ -431,8 +435,14 @@ def profile_card(c, r, full=True):
     streak = clean_streak(js("streak", {}))
     lst = lambda k: (lambda v: len(v) if isinstance(v, list) else 0)(js(k, []))
     eq = c.execute("SELECT frame, color, badge FROM equip WHERE tg_id=?", (r["tg_id"],)).fetchone()
+    av = prof.get("avatar")
+    if isinstance(av, dict) and safe_int(av.get("look"), 0) >= 6:   # 03.12: платный/наградной образ (6–10) — только если он реально есть
+        k = safe_int(av.get("look"), 0)
+        have = {x[0] for x in c.execute("SELECT item FROM inventory WHERE tg_id=? AND item IN (?, 'badge_hanukkah')", (r["tg_id"], f"look_{k}"))}
+        if f"look_{k}" not in have and not (k == 9 and "badge_hanukkah" in have):
+            av = dict(av, look=0)
     out = {"handle": r["handle"], "name": prof.get("name") or (r["name"] or "").split(" ")[0][:20], "gender": prof.get("gender"),
-           "avatar": prof.get("avatar"), "streak": streak_alive(streak),
+           "avatar": av, "streak": streak_alive(streak),
            "skin": {"frame": eq[0], "color": eq[1], "badge": eq[2]} if eq else {},
            "points": sum(safe_int(st[k]) for k in st if k.startswith("points_")), "admin": bool(r["admin"])}
     if full:
@@ -627,8 +637,63 @@ CATALOG = {
     "badge_hibri":   {"name": "Значок «Хибри»", "icon": "🐦", "cur": "gems", "price": 80, "slot": "badge"},
     # ивентовые: не продаются и не выпадают из сундуков — только награда ивента (event = id ивента)
     "badge_hanukkah": {"name": "Значок «Чудо Хануки»", "icon": "🕎", "cur": "gems", "price": 0, "slot": "badge", "event": "hanukkah"},
+    # 03.12 (решение владельца, ekonomika.md «ОБРАЗЫ ГЕРОЯ» v2): образ героя look_<k> — за 🥐 (price) ИЛИ сразу за 💎 (gems);
+    # легендарные — только за 🥐 (нет "gems") и с условием need: {"streak": дней} / {"done": "exam-A1"}. Не выпадают из сундуков.
+    "look_7":  {"name": "Образ «Спорт»", "icon": "🏃", "cur": "bur", "price": 1200, "gems": 40, "kind": "look", "tier": "rare"},
+    "look_10": {"name": "Образ «Лето»", "icon": "🏖", "cur": "bur", "price": 1200, "gems": 40, "kind": "look", "tier": "rare"},
+    "look_6":  {"name": "Образ «Праздник»", "icon": "🎉", "cur": "bur", "price": 3000, "gems": 100, "kind": "look", "tier": "epic"},
+    "look_8":  {"name": "Образ «Зима»", "icon": "❄️", "cur": "bur", "price": 3000, "gems": 100, "kind": "look", "tier": "epic"},
+    "look_9":  {"name": "Образ «Ханукальный свитер»", "icon": "🕎", "cur": "bur", "price": 0, "kind": "look", "event": "hanukkah"},
+    # ускоритель: 7 дней 🥐 за уроки ×2 (учиться всё равно надо; покупка продлевает срок, не больше 28 дней вперёд)
+    "double_bur": {"name": "Двойные бурекасы · 7 дней", "icon": "⚡", "cur": "gems", "price": 60, "kind": "boost"},
 }
 SKINS = [k for k, v in CATALOG.items() if v.get("slot") and not v.get("event")]
+BOOST_DAYS, BOOST_MAX_DAYS = 7, 28
+# обмен 🥐 → 💎 (только в эту сторону, вывода нет): 1000 🥐 = 10 💎, не больше 20 💎 за неделю (пн–вс МСК), через 7 дней после регистрации
+EXCH_BUR, EXCH_GEMS, EXCH_WEEK, EXCH_MIN_DAYS = 1000, 10, 20, 7
+
+
+def week_msk():
+    d = today_msk()
+    m = d - timedelta(days=d.weekday())
+    return f"{m.year}-{m.month:02d}-{m.day:02d}"
+
+
+def look_need_ok(c, uid, it):
+    """Условие легендарного образа (need) — по прогрессу игрока; '' если можно, иначе текст «что нужно»."""
+    need = it.get("need") or {}
+    if not need:
+        return ""
+    row = c.execute("SELECT state FROM players WHERE tg_id=?", (uid,)).fetchone()
+    try:
+        st = json.loads((row[0] if row else "{}") or "{}")
+    except Exception:
+        st = {}
+    if need.get("streak"):
+        try:
+            s = clean_streak(json.loads(st.get("streak") or "{}"))
+        except Exception:
+            s = clean_streak({})
+        if max(s["count"], s["best"]) < int(need["streak"]):
+            return f"Нужна серия {int(need['streak'])} дней подряд 🔥"
+    if need.get("done"):
+        try:
+            done = json.loads(st.get("done") or "[]") or []
+        except Exception:
+            done = []
+        if need["done"] not in done:
+            return "Сначала сдай экзамен главы 🎓" if str(need["done"]).startswith("exam-") else "Сначала пройди нужный урок"
+    return ""
+
+
+def exch_left(c, uid, w):
+    """Сколько 💎 ещё можно наменять на этой неделе и через сколько дней обмен откроется (0 — открыт)."""
+    pr = c.execute("SELECT created FROM players WHERE tg_id=?", (uid,)).fetchone()
+    age = time.time() - ((pr[0] if pr and pr[0] else time.time()))
+    rest = EXCH_MIN_DAYS * 86400 - age
+    wait = int((rest + 86399) // 86400) if rest > 0 else 0
+    used = w["exch_gems"] if w["exch_week"] == week_msk() else 0
+    return max(0, EXCH_WEEK - used), wait
 
 # ---------- ИВЕНТ «ХАНУКА» (04–12.12.2026): 8 свечей = 8 дней ----------
 # Телефон пишет в прогресс ключ "hanukkah" = {"c": {"2026-12-04": 1, …}} — даты (МСК), за которые зажжена свеча
@@ -665,6 +730,7 @@ def hk_catch_up(c, uid, st):
         c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, "hk:final"))
         c.execute("INSERT INTO chests (tg_id, kind, src, at) VALUES (?,?,?,?)", (uid, "hanukkah", "event", time.time()))   # мимо предела очереди — награда одна
         c.execute("INSERT OR IGNORE INTO inventory VALUES (?,?,?)", (uid, "badge_hanukkah", time.time()))
+        c.execute("INSERT OR IGNORE INTO inventory VALUES (?,?,?)", (uid, "look_9", time.time()))   # ханукальный свитер герою
 SHORT_NICK = 5                       # ники короче 5 знаков — только по купону (у админа без ограничений)
 
 
@@ -776,6 +842,9 @@ def eco_catch_up(c, uid, r):
         got = row[0] if row else 0
         if pts > got:
             eco_add(c, uid, "bur", pts - got, "learn")
+            bu = c.execute("SELECT boost_until FROM wallets WHERE tg_id=?", (uid,)).fetchone()
+            if bu and (bu[0] or 0) > time.time():               # «Двойные бурекасы»: столько же ещё раз
+                eco_add(c, uid, "bur", pts - got, "boost")
             c.execute("INSERT OR REPLACE INTO eco_days VALUES (?,?,?)", (uid, dk, pts))
     lessons, quests = eco_progress(st)
     since = time.time() - 86400
@@ -813,7 +882,11 @@ def eco_me(c, uid):
     eq = c.execute("SELECT * FROM equip WHERE tg_id=?", (uid,)).fetchone()
     chests = c.execute("SELECT id, kind, src, at FROM chests WHERE tg_id=? AND opened=0 ORDER BY id", (uid,)).fetchall()
     items = [x[0] for x in c.execute("SELECT item FROM inventory WHERE tg_id=? ORDER BY at", (uid,)).fetchall()]
+    left, wait = exch_left(c, uid, w)
+    bu = w["boost_until"] or 0
     return {"bur": w["bur"], "gems": w["gems"], "nick_coupons": w["nick_coupons"], "daily_ready": w["daily"] != msk_day(),
+            "boost_until": bu if bu > time.time() else 0,
+            "exchange": {"bur": EXCH_BUR, "gems": EXCH_GEMS, "week": EXCH_WEEK, "left": left, "wait": wait},
             "chests": [dict(x) for x in chests], "inv": {"items": items, "equip": {"frame": eq["frame"] if eq else "",
             "color": eq["color"] if eq else "", "badge": eq["badge"] if eq else ""}},
             "catalog": CATALOG, "packs": GEM_PACKS, "minigame_cost": MINIGAME_COST}
@@ -1224,12 +1297,29 @@ class Handler(BaseHTTPRequestHandler):
                     return 200, me(error="Это уже твоё 🙂", eco=eco_me(c, uid))
                 if key == "nick_slot" and (r["nick_limit"] == UNLIMITED or limit_of(r) == UNLIMITED):   # у админа лимит и так ∞
                     return 200, me(error="У тебя и так ников без ограничений 🙂", eco=eco_me(c, uid))
-                have = w["bur"] if it["cur"] == "bur" else w["gems"]
-                if have < it["price"]:
-                    return 200, me(error="not_enough", need=it["price"] - have, cur=it["cur"], eco=eco_me(c, uid))
-                eco_add(c, uid, it["cur"], -it["price"], "buy:" + key)
+                cur, price = it["cur"], it["price"]
+                if it.get("kind") == "look":                           # образ: за 🥐 (price) или за 💎 (gems, если есть)
+                    if c.execute("SELECT 1 FROM inventory WHERE tg_id=? AND item=?", (uid, key)).fetchone():
+                        return 200, me(error="Этот образ уже твой 🙂", eco=eco_me(c, uid))
+                    if p.get("pay") == "gems":
+                        if not it.get("gems"):
+                            return 200, me(error="Этот образ — только за бурекасы 🥐", eco=eco_me(c, uid))
+                        cur, price = "gems", int(it["gems"])
+                    why = look_need_ok(c, uid, it)
+                    if why:
+                        return 200, me(error=why, eco=eco_me(c, uid))
+                if it.get("kind") == "boost" and (w["boost_until"] or 0) + BOOST_DAYS * 86400 > now + BOOST_MAX_DAYS * 86400:
+                    return 200, me(error=f"Ускоритель и так включён надолго — больше {BOOST_MAX_DAYS} дней вперёд нельзя 🙂", eco=eco_me(c, uid))
+                have = w["bur"] if cur == "bur" else w["gems"]
+                if have < price:
+                    return 200, me(error="not_enough", need=price - have, cur=cur, eco=eco_me(c, uid))
+                eco_add(c, uid, cur, -price, "buy:" + key)
                 give = {}
-                if it.get("slot"):
+                if it.get("kind") == "look":
+                    c.execute("INSERT OR IGNORE INTO inventory VALUES (?,?,?)", (uid, key, now))
+                elif it.get("kind") == "boost":                        # срок складывается: от «сейчас» или от конца текущего
+                    c.execute("UPDATE wallets SET boost_until=? WHERE tg_id=?", (max(now, w["boost_until"] or 0) + BOOST_DAYS * 86400, uid))
+                elif it.get("slot"):
                     c.execute("INSERT OR IGNORE INTO inventory VALUES (?,?,?)", (uid, key, now))
                 elif key in ("chest", "big_chest"):
                     c.execute("INSERT INTO chests (tg_id, kind, src, at) VALUES (?,?,?,?)", (uid, "big" if key == "big_chest" else "chest", "shop", now))
@@ -1257,6 +1347,24 @@ class Handler(BaseHTTPRequestHandler):
                 if w["bur"] < cost:
                     return 200, me(error="not_enough", need=cost - w["bur"], cur="bur", eco=eco_me(c, uid))
                 eco_add(c, uid, "bur", -cost, "game:" + str(p.get("game")))
+                return 200, me(ok=True, eco=eco_me(c, uid))
+            if route == "/hapi/eco/exchange":                         # 🥐 → 💎 (только в эту сторону), n = сколько 💎
+                n = safe_int(p.get("gems"), 0)
+                left, wait = exch_left(c, uid, w)
+                if wait:
+                    return 200, me(error=f"Обмен откроется через {wait} дн. после начала учёбы 🙂", eco=eco_me(c, uid))
+                if n <= 0 or n % EXCH_GEMS:
+                    return 200, me(error=f"Меняем по {EXCH_GEMS} 💎", eco=eco_me(c, uid))
+                if n > left:
+                    return 200, me(error=f"На этой неделе можно ещё {left} 💎. Новая неделя — с понедельника", eco=eco_me(c, uid))
+                cost = n // EXCH_GEMS * EXCH_BUR
+                if w["bur"] < cost:
+                    return 200, me(error="not_enough", need=cost - w["bur"], cur="bur", eco=eco_me(c, uid))
+                wk = week_msk()
+                used = w["exch_gems"] if w["exch_week"] == wk else 0
+                eco_add(c, uid, "bur", -cost, "exchange")
+                eco_add(c, uid, "gems", n, "exchange")
+                c.execute("UPDATE wallets SET exch_week=?, exch_gems=? WHERE tg_id=?", (wk, used + n, uid))
                 return 200, me(ok=True, eco=eco_me(c, uid))
             if route == "/hapi/eco/gems_invoice":                     # 💎 за ⭐
                 pack = GEM_PACKS.get(str(p.get("pack") or ""))

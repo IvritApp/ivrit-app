@@ -70,16 +70,17 @@
   const LOOK_NAME = ["Как есть", "Образ 1", "Образ 2", "Образ 3", "Образ 4", "Образ 5", "Праздник", "Спорт", "Зима", "Ханука", "Лето"];
   const LOOK_V = "20261203a";
   const lookOk = (k) => Number.isInteger(k) && k >= 0 && k <= 10;
+  // 03.12 (v2): 6, 7, 8, 10 продаются (за 🥐 или 💎, eco.js / сервер look_<k>), 9 — награда Хануки (look_9 или значок)
+  const lookItem = (k) => { try { return window.Eco && Eco.catalog ? Eco.catalog().items.find(x => x.kind === "look" && x.look === k) || null : null; } catch (e) { return null; } };
   function lookOpen(k) {
     if (k <= 5) return true;
     if (typeof testMode === "function" && testMode()) return true;
-    if (k === 9) {
-      const inv = window.Eco && Eco.me && ((Eco.me() || {}).inv || {}).items;
-      return !!(inv && inv.includes("badge_hanukkah"));
-    }
-    return false;
+    const inv = (window.Eco && Eco.me && ((Eco.me() || {}).inv || {}).items) || [];
+    return inv.includes("look_" + k) || (k === 9 && inv.includes("badge_hanukkah"));
   }
-  const lookLock = (k) => k === 9 ? "🕎 Награда Хануки" : "Скоро в магазине";
+  const lookForSale = (k) => { const it = lookItem(k); return it && !it.event && window.Eco && Eco.buyTap ? it : null; };
+  const lookLock = (k) => { const it = k === 9 ? null : lookForSale(k);
+    return k === 9 ? "🕎 Награда Хануки" : it ? Eco.priceText(it.price) + (it.alt ? " или " + Eco.priceText(it.alt) : "") : "Скоро в магазине"; };
   function heroHTML(id, opts) {
     const head = opts && opts.view === "head";
     const v = (window.HirbisChars && HirbisChars.V) || "";
@@ -120,32 +121,65 @@
       <div class="hp-grid">${list.map(id => `<button class="hp-one" type="button" data-id="${id}" aria-label="Герой ${id.slice(6)}">${heroHTML(id, { view: "head" })}</button>`).join("")}</div>
       <div class="hp-sub">Образ <small id="hpLookName"></small></div>
       <div class="hp-looks" id="hpLooks"></div>
+      <div class="hp-buyp" id="hpBuy" hidden></div>
       <button class="btn blue hp-go" id="hpGo" type="button">Выбрать</button>
     </div>`;
     document.body.appendChild(w);
     requestAnimationFrame(() => w.classList.add("show"));
-    const looks = () => {   // образы выбранного героя: 0 (как есть) + 1–10; закрытые — с замком и подписью
+    let trying = 0;          // закрытый образ, который сейчас примеряют (крупно + панель «Купить»)
+    let bought = false;      // купили образ здесь — «Выбрать» становится «Надеть образ»
+    const buyPanel = () => {
+      const p = el("hpBuy"), it = trying ? lookForSale(trying) : null;
+      p.hidden = !it; el("hpGo").hidden = !!it;
+      if (!it) { p.innerHTML = ""; return; }
+      p.innerHTML = `<div class="hp-buyt"><b>Образ «${LOOK_NAME[trying]}»</b><small>Подходит любому герою · за 🥐 копишь уроками, за 💎 — сразу</small></div>
+        <div class="hp-buyb">${Eco.buyBtn(it)}${it.alt ? Eco.buyBtn(it, null, "gems") : ""}</div>
+        <button class="hp-cancel" id="hpBuyNo" type="button">Отмена</button>`;
+      p.querySelectorAll("[data-buy]").forEach(b => b.onclick = () => {
+        // не хватает — закрыть выбор героя и показать «Нужно ещё…» (окно ниже по слою; «💎 Получить» ведёт в магазин)
+        const pr = b.dataset.pay === "gems" && it.alt ? it.alt : it.price, gem = pr.gems != null;
+        const short = gem ? pr.gems - Eco.gems() : (pr.bur || 0) - Eco.bur();
+        if (short > 0) { el("hpX").click(); Eco.needSheet(gem ? "gems" : "bur", short); return; }
+        buyIt(b);
+      });
+      const buyIt = (b) => Eco.buyTap(b, (r) => {
+        if (!w.isConnected) return;                    // окно уже закрыли (✕ / «Назад»), пока шёл запрос
+        if (!r.error) { look = trying; trying = 0; bought = true; }   // куплено — образ открыт и выбран; ошибка — панель остаётся
+        if (r.error === "not_enough") { el("hpX").click(); return; }   // сервер сказал «не хватает» — окно «Нужно ещё…» уже открыто
+        show();
+      });
+      el("hpBuyNo").onclick = () => { trying = 0; show(); };
+    };
+    const looks = () => {   // образы выбранного героя: 0 (как есть) + 1–10; закрытые — с замком; продаваемые можно примерить и купить
       el("hpLooks").innerHTML = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => {
         const open = lookOpen(k) || k === look;
-        return `<button class="hp-look${k === look ? " on" : ""}${open ? "" : " locked"}" type="button" data-k="${k}" aria-pressed="${k === look}"${open ? "" : ' aria-disabled="true"'} aria-label="${LOOK_NAME[k]}${open ? "" : " — " + lookLock(k)}">
+        return `<button class="hp-look${k === look && !trying ? " on" : ""}${trying && k === trying ? " on try" : ""}${open ? "" : " locked"}" type="button" data-k="${k}" aria-pressed="${k === look}"${open ? "" : ' aria-disabled="true"'} aria-label="${LOOK_NAME[k]}${open ? "" : " — " + lookLock(k)}">
           ${heroHTML(sel, { look: k })}${open ? "" : `<i class="hp-lock">🔒</i>`}</button>`;
       }).join("");
-      el("hpLookName").textContent = "· " + LOOK_NAME[look];
+      el("hpLookName").textContent = "· " + LOOK_NAME[trying || look];
       el("hpLooks").querySelectorAll(".hp-look").forEach(b => b.onclick = () => {
         const k = +b.dataset.k;
-        if (!lookOpen(k) && k !== look) { if (typeof showToast === "function") showToast(`${LOOK_NAME[k]}: ${lookLock(k)}`); if (typeof vibrate === "function") vibrate("warning"); return; }
-        look = k; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show();
+        if (!lookOpen(k) && k !== look) {
+          // в знакомстве (ещё нет профиля и согласия) не продаём — иначе «Нужно ещё…» → «К урокам» увело бы со знакомства
+          const ob = document.getElementById("onboarding");
+          if (lookForSale(k) && !(ob && !ob.hidden)) { trying = k; if (typeof vibrate === "function") vibrate("light"); show(); return; }
+          if (lookForSale(k)) { if (typeof showToast === "function") showToast(`${LOOK_NAME[k]}: потом — в магазине 🛍`); return; }
+          if (typeof showToast === "function") showToast(`${LOOK_NAME[k]}: ${lookLock(k)}`); if (typeof vibrate === "function") vibrate("warning"); return;
+        }
+        trying = 0; look = k; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show();
       });
     };
     const show = () => {
-      el("hpBig").innerHTML = heroHTML(sel, { look });
+      el("hpBig").innerHTML = heroHTML(sel, { look: trying || look });
+      buyPanel();
+      if (bought) el("hpGo").textContent = "Надеть и выбрать";
       const ci = el("hpBig").querySelector(".ci");
       // 30.11 (тестер: «герой двоится»): без смены кадра на «радость» (кадры героев чуть сдвинуты — при смене видно два силуэта), только прыжок
       if (ci) { ci.classList.add("ci-hop"); setTimeout(() => ci.classList.remove("ci-hop"), 1000); }
       w.querySelectorAll(".hp-one").forEach(b => { b.classList.toggle("on", b.dataset.id === sel); b.setAttribute("aria-pressed", String(b.dataset.id === sel)); });
       looks();
     };
-    w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; look = 0; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
+    w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; look = 0; trying = 0; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
     show();
     const close = () => w.remove();
     // ✕ — закрыть без выбора (на главной кнопки «Назад» Telegram нет); Хибри на главной снова оживает

@@ -15,7 +15,11 @@
     const s = all(), k = norm(w.he);
     if (!k) return;
     if (m === "k") s[k] = "k";
-    else if (m === "r") s[k] = { m: "r", he: w.he, tr: w.tr, ru: w.ru, audio: w.audio || undefined };
+    else if (m === "r") {
+      // from — из какого урока слово (03.12: в других уроках подписываем «🔁 Повторяем: из урока …»)
+      const old = s[k] && s[k].from, cur = typeof lesson !== "undefined" && lesson && !lesson.review && !lesson.practice ? lesson.title : "";
+      s[k] = { m: "r", he: w.he, tr: w.tr, ru: w.ru, audio: w.audio || undefined, from: w._from || old || cur || undefined };
+    }
     else delete s[k];
     store.set(KEY, s);
   }
@@ -69,17 +73,22 @@
     // автоотметки — ОДИН раз за занятие (иначе «Готово» в окне снова перетирало выбор игрока — отзыв тестерши)
     if (!l._wmAuto) { l._wmAuto = true;
       list.forEach(x => { if (missed[x.i]) { if (!repeat(x.w)) set(x.w, "r"); } else if ((l.id === "repeat" || x.w._rep) && repeat(x.w)) set(x.w, ""); }); }   // слово «Повторить», отвеченное без ошибки, уходит из повтора
+    // 03.12 (мама-тестер: «в конце выдаёт слова, которые не учили»): слова этого урока — сверху, подмешанные повторения — отдельно
+    const isRep = (x) => x.w._rep || x.w._old;
+    const own = list.filter(x => !isRep(x)), rep = list.filter(isRep);
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     const row = (x) => {
       const m = get(x.w);
       return `<div class="wm-row" data-i="${x.i}">
-        <div class="wm-w"><b dir="rtl">${x.w.he}</b><span>${x.w.ru}</span></div>
+        <div class="wm-w"><b dir="rtl">${x.w.he}</b><span>${x.w.ru}</span>${x.w._from ? `<span class="wm-from">из урока «${esc(typeof g === "function" ? g(x.w._from) : x.w._from)}»</span>` : ""}</div>
         <button class="wm-b ok${m === "k" ? " on" : ""}" data-m="k">✓ Запомнил${typeof g === "function" ? g("{m:}{f:а}") : ""}</button>
         <button class="wm-b rep${m === "r" ? " on" : ""}" data-m="r">🔁 Повторить</button>
       </div>`;
     };
     el.innerHTML = `<div class="wm-h">Какие слова ты уже запомнил${typeof g === "function" ? g("{m:}{f:а}") : ""}?</div>
-      <div class="wm-sub">«Запомнил» — больше не будем их гонять. «Повторить» — вернутся в следующих уроках и в «🔁 Повтори слова».</div>
-      <div class="wm-list">${list.map(row).join("")}</div>
+      <div class="wm-sub">«Запомнил${typeof g === "function" ? g("{m:}{f:а}") : ""}» — больше не будем их гонять. «Повторить» — вернутся в следующих уроках и в «🔁 Повтори слова».</div>
+      <div class="wm-list">${own.map(row).join("")}</div>
+      ${rep.length ? `<div class="wm-h2">🔁 Повторяли из прошлых уроков</div><div class="wm-list">${rep.map(row).join("")}</div>` : ""}
       <button class="wm-all" id="wmAll">✓ Запомнил${typeof g === "function" ? g("{m:}{f:а}") : ""} все</button>`;
     el.hidden = false;
     const paint = (r, m) => r.querySelectorAll(".wm-b").forEach(b => b.classList.toggle("on", b.dataset.m === m));

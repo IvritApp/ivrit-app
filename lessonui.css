@@ -131,6 +131,16 @@ body.theme-dark .q-goal-s { color: #9aa7b8; }
 .wm-b:active { transform: translateY(1px); }
 .wm-all { display: block; margin: 10px auto 0; background: none; border: none; color: #1cb0f6; font-family: inherit; font-size: 14px; font-weight: 700; line-height: 1.2; cursor: pointer; padding: 6px; }
 .wm-skip { margin-top: 8px; }
+/* 03.12: слова/фразы прошлых уроков в задании и в итоге подписаны (app.js repTagHTML, wordmarks.js) */
+.ex-rep { display: inline-block; margin: 0 0 6px; padding: 4px 10px; border-radius: 999px; background: #fff4e0; color: #b66d00; font-size: 13px; font-weight: 700; line-height: 1.25; }
+.wm-h2 { margin: 14px 0 2px; font-size: 14px; font-weight: 800; color: #b66d00; }
+.wm-from { display: block; font-size: 11px; color: #b66d00; text-align: right; }
+/* 03.12: полоска «Загружаем слова и звуки…» под «Готовим урок» (pack.js) */
+.pk-load { width: min(260px, 80%); margin: 18px auto 0; text-align: center; animation: pkIn .3s ease-out both; }
+.pk-bar { height: 10px; border-radius: 6px; background: rgba(120, 130, 150, .18); overflow: hidden; }
+.pk-bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: #58cc02; transition: width .25s ease-out; }
+.pk-txt { margin-top: 8px; font-size: 13px; color: var(--muted, #8a94a6); }
+@keyframes pkIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 button.p-repeat { width: 100%; border: 2px solid #ffb020; font: inherit; text-align: left; cursor: pointer; background: #fff7e8; color: #b66d00; }
 .p-repeat span { background: #ffb020; color: #fff; border-radius: 999px; min-width: 26px; padding: 2px 8px; text-align: center; font-weight: 800; }
 .cd-inlesson .cd-btns.has-skip { flex-direction: column; gap: 6px; }
