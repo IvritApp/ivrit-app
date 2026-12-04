@@ -698,10 +698,10 @@
       partKeys.forEach(k => { if (!s.seenP.includes(k)) { s.seenP.push(k); s.chests.push({ id: s.next++, kind: "chest", src: "part", at: Date.now() / 1e3 }); } });
       // сундук «за урок» — только если урок без частей (старый путь)
       lessonsDone().forEach(id => { if (!s.seenL.includes(id)) { s.seenL.push(id); if (!pm[id] && !(store.get("parts", {}) || {})[id]) s.chests.push({ id: s.next++, kind: "chest", src: "lesson", at: Date.now() / 1e3 }); } });
-      // ивент «Ханука», как на сервере (hk_catch_up): свеча 04–11.12 → +50 🥐; все 8 → сундук «Ханука» и значок. Тестировщик — ключ hk_test
+      // ивент «Ханука», как на сервере (hk_catch_up): свеча 04–11.12 → +350 🥐; все 8 → сундук «Ханука» и значок. Тестировщик — ключ hk_test
       const hk = Object.assign({}, ((store.get("hanukkah", {}) || {}).c) || {}, ((store.get("hk_test", {}) || {}).c) || {});
       s.hkSeen = s.hkSeen || [];
-      Object.keys(hk).forEach(d => { if (/^2026-12-(0[4-9]|1[01])$/.test(d) && !s.hkSeen.includes(d)) { s.hkSeen.push(d); s.bonus += 50; } });
+      Object.keys(hk).forEach(d => { if (/^2026-12-(0[4-9]|1[01])$/.test(d) && !s.hkSeen.includes(d)) { s.hkSeen.push(d); s.bonus += 350; } });
       if (s.hkSeen.length >= 8 && !s.hkDone) { s.hkDone = 1; s.chests.push({ id: s.next++, kind: "hanukkah", src: "event", at: Date.now() / 1e3 }); ["badge_hanukkah", "look_9"].forEach(k => { if (!s.items.includes(k)) s.items.push(k); }); }
       if (!s.created) s.created = Date.now() / 1e3;
       questsDone().forEach(id => { if (!s.seenQ.includes(id)) { s.seenQ.push(id); s.chests.push({ id: s.next++, kind: "big", src: "level", at: Date.now() / 1e3 }); } });

@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612041621"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612042220"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -13653,7 +13653,7 @@ partKeys.forEach(k => { if (!s.seenP.includes(k)) { s.seenP.push(k); s.chests.pu
 lessonsDone().forEach(id => { if (!s.seenL.includes(id)) { s.seenL.push(id); if (!pm[id] && !(store.get("parts", {}) || {})[id]) s.chests.push({ id: s.next++, kind: "chest", src: "lesson", at: Date.now() / 1e3 }); } });
 const hk = Object.assign({}, ((store.get("hanukkah", {}) || {}).c) || {}, ((store.get("hk_test", {}) || {}).c) || {});
 s.hkSeen = s.hkSeen || [];
-Object.keys(hk).forEach(d => { if (/^2026-12-(0[4-9]|1[01])$/.test(d) && !s.hkSeen.includes(d)) { s.hkSeen.push(d); s.bonus += 50; } });
+Object.keys(hk).forEach(d => { if (/^2026-12-(0[4-9]|1[01])$/.test(d) && !s.hkSeen.includes(d)) { s.hkSeen.push(d); s.bonus += 350; } });
 if (s.hkSeen.length >= 8 && !s.hkDone) { s.hkDone = 1; s.chests.push({ id: s.next++, kind: "hanukkah", src: "event", at: Date.now() / 1e3 }); ["badge_hanukkah", "look_9"].forEach(k => { if (!s.items.includes(k)) s.items.push(k); }); }
 if (!s.created) s.created = Date.now() / 1e3;
 questsDone().forEach(id => { if (!s.seenQ.includes(id)) { s.seenQ.push(id); s.chests.push({ id: s.next++, kind: "big", src: "level", at: Date.now() / 1e3 }); } });
@@ -15702,7 +15702,7 @@ sec().innerHTML = top("Ханука") + `<div class="hk-intro">
       <img class="hk-intro-men" src="${IMG}menorah_8.webp" alt="">
       <h2>Ханука — праздник света 🕎</h2>
       <p>8 вечеров в Израиле зажигают свечи на ханукии — каждый вечер на одну больше.</p>
-      <p>У нас так же: <b>каждый день — новое слово и короткое задание</b>. ${G("{m:Выполнил}{f:Выполнила}")} — свеча зажглась, <b>+50 🥐</b>.</p>
+      <p>У нас так же: <b>каждый день — новое слово и короткое задание</b>. ${G("{m:Выполнил}{f:Выполнила}")} — свеча зажглась, <b>+350 🥐</b>.</p>
       <p>Зажги все 8 — получишь <b>сундук «Ханука»</b> и значок <b>🕎 «Чудо Хануки»</b>.</p>
       <button class="btn blue" id="hkGo">Поехали!</button></div>`;
 bindBack();
@@ -15796,7 +15796,7 @@ main();
 const m = sec().querySelector("#hkMen"); if (m) { m.src = IMG + "menorah_" + (n - 1) + ".webp"; setTimeout(() => { m.src = IMG + "menorah_" + n + ".webp"; m.parentNode.classList.add("hk-glow"); }, 450); }
 if (typeof playSound === "function") playSound(n >= 8 ? "finish" : "right");
 if (typeof vibrate === "function") vibrate("success");
-const msg = n >= 8 ? "Все 8 свечей горят! Чудо Хануки 🕎" : `🕯 Свеча зажжена! +50 🥐 · горит ${n} из 8`;
+const msg = n >= 8 ? "Все 8 свечей горят! Чудо Хануки 🕎" : `🕯 Свеча зажжена! +350 🥐 · горит ${n} из 8`;
 if (window.HAnim) { try { HAnim.play("toast", { text: msg }); if (n >= 8) HAnim.play("confetti", { size: "big" }); } catch (e) {} }
 else if (typeof showToast === "function") showToast(msg);
 paintCard();

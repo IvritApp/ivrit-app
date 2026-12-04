@@ -715,7 +715,7 @@ def exch_left(c, uid, w):
 # это «дозажечь» за заморозку, её сервер примет ОДИН раз за ивент (eco_done "hk:fix"). Минус: свеча, зажжённая без сети
 # и выгруженная через 2+ дня, пропадёт, если «дозажечь» уже потрачено.
 HK_DAYS = [f"2026-12-{d:02d}" for d in range(4, 12)]
-HK_BUR = 50
+HK_BUR = 350                     # 04.12 владелец: 350 🥐 за свечу (было 50)
 
 
 def hk_catch_up(c, uid, st):
@@ -737,6 +737,16 @@ def hk_catch_up(c, uid, st):
             c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, "hk:fix"))
         c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, "hk:" + d))
         eco_add(c, uid, "bur", HK_BUR, "hanukkah:" + d)
+    # 04.12: свечу, зажжённую при старой цене (50 🥐), доплачиваем до HK_BUR — один раз (ключ hk:top:<дата> не попадает в LIKE 'hk:2026-%')
+    for d in HK_DAYS:
+        if not c.execute("SELECT 1 FROM eco_done WHERE tg_id=? AND key=?", (uid, "hk:" + d)).fetchone() or \
+           c.execute("SELECT 1 FROM eco_done WHERE tg_id=? AND key=?", (uid, "hk:top:" + d)).fetchone():
+            continue
+        got = c.execute("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE tg_id=? AND cur='bur' AND why IN (?, ?)",
+                        (uid, "hanukkah:" + d, "hanukkah:top:" + d)).fetchone()[0]
+        c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, "hk:top:" + d))
+        if 0 < got < HK_BUR:
+            eco_add(c, uid, "bur", HK_BUR - got, "hanukkah:top:" + d)
     n = c.execute("SELECT COUNT(*) FROM eco_done WHERE tg_id=? AND key LIKE 'hk:2026-%'", (uid,)).fetchone()[0]
     if n >= len(HK_DAYS) and not c.execute("SELECT 1 FROM eco_done WHERE tg_id=? AND key='hk:final'", (uid,)).fetchone():
         c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, "hk:final"))

@@ -5,7 +5,7 @@
 // Задания (content/he/hanukkah.json): 1 урок · 2 счёт свечей · 3 волчок · 4 пекарня · 5 рецепт латкес ·
 // 6 ханукальные деньги · 7 история (комикс) · 8 поздравление. Пропустил день — «дозажечь» за ❄️ (один раз за ивент).
 // Прогресс: store "hanukkah" = {c: {"2026-12-04": 1, …}, fix: "дата дозажжённой", seen, opened} — синхронизируется,
-// сервер (players_api.py hk_catch_up) за каждую свечу даёт 50 🥐, за все 8 — сундук «Ханука» и значок 🕎.
+// сервер (players_api.py hk_catch_up) за каждую свечу даёт 350 🥐, за все 8 — сундук «Ханука» и значок 🕎.
 // Тестировщик выбирает день сам; его свечи пишутся в "hk_test" (NOSYNC) — настоящий ивент не трогают.
 // =====================================================
 (function () {
@@ -82,7 +82,7 @@
       <img class="hk-intro-men" src="${IMG}menorah_8.webp" alt="">
       <h2>Ханука — праздник света 🕎</h2>
       <p>8 вечеров в Израиле зажигают свечи на ханукии — каждый вечер на одну больше.</p>
-      <p>У нас так же: <b>каждый день — новое слово и короткое задание</b>. ${G("{m:Выполнил}{f:Выполнила}")} — свеча зажглась, <b>+50 🥐</b>.</p>
+      <p>У нас так же: <b>каждый день — новое слово и короткое задание</b>. ${G("{m:Выполнил}{f:Выполнила}")} — свеча зажглась, <b>+350 🥐</b>.</p>
       <p>Зажги все 8 — получишь <b>сундук «Ханука»</b> и значок <b>🕎 «Чудо Хануки»</b>.</p>
       <button class="btn blue" id="hkGo">Поехали!</button></div>`;
     bindBack();
@@ -185,7 +185,7 @@
     const m = sec().querySelector("#hkMen"); if (m) { m.src = IMG + "menorah_" + (n - 1) + ".webp"; setTimeout(() => { m.src = IMG + "menorah_" + n + ".webp"; m.parentNode.classList.add("hk-glow"); }, 450); }
     if (typeof playSound === "function") playSound(n >= 8 ? "finish" : "right");
     if (typeof vibrate === "function") vibrate("success");
-    const msg = n >= 8 ? "Все 8 свечей горят! Чудо Хануки 🕎" : `🕯 Свеча зажжена! +50 🥐 · горит ${n} из 8`;
+    const msg = n >= 8 ? "Все 8 свечей горят! Чудо Хануки 🕎" : `🕯 Свеча зажжена! +350 🥐 · горит ${n} из 8`;
     if (window.HAnim) { try { HAnim.play("toast", { text: msg }); if (n >= 8) HAnim.play("confetti", { size: "big" }); } catch (e) {} }
     else if (typeof showToast === "function") showToast(msg);
     paintCard();
