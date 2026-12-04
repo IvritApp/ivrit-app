@@ -222,6 +222,7 @@
     const n = Q.npc, box = document.getElementById("q2Npc"), nid = n ? g(n.id) : "";   // id может зависеть от пола: "{m:rina}{f:irit}"
     if (n && window.HirbisChars && HirbisChars.has(nid)) {
       box.innerHTML = charImgHTML(nid);
+      box.dataset.vid = nid; box.dataset.vname = g(Q.seller);         // голос его реплик — по картинке (whoVoice)
       placeNpc(box, npcFor(Q.steps[0], Q.bg));                        // на карточке цели человек уже там, где будет на 1-м шаге
     } else box.remove();
     window.scrollTo(0, 0);
@@ -252,6 +253,20 @@
   window.q2AskExit = askExit;
   function progress() { const b = document.getElementById("q2Bar"); if (b) b.style.width = Math.round(k / Q.steps.length * 100) + "%"; }
 
+  // 04.12: чей голос у реплики — того, кто говорит: "voice" у реплики / шага / квеста ("m" | "f"), иначе по имени
+  // говорящего (app.js nameVoice: «Официантка», «Регистратура», «Рина, мама Давида» — женский). Фразы игрока — его голос.
+  // Человек на картинке (#q2Npc: data-vid = id картинки, data-vname = его имя в облачке) говорит голосом своей картинки —
+  // так «Менеджер кафе» в «Работе» (картинка официантки) говорит женским голосом. Q.voice — только для главного продавца.
+  function whoVoice(line) {
+    const st = Q && Q.steps && Q.steps[k];
+    const pick = (v) => { v = v ? g(v) : ""; return v === "m" || v === "f" ? v : ""; };
+    const lv = pick(line && line.voice) || pick(st && st.voice);
+    if (lv) return lv;
+    const name = g(curWho || Q.seller), box = document.getElementById("q2Npc");
+    if (box && box.dataset.vid && box.dataset.vname === name && typeof charVoice === "function") return charVoice(box.dataset.vid);
+    if ((!curWho || g(curWho) === g(Q.seller)) && pick(Q.voice)) return pick(Q.voice);
+    return typeof nameVoice === "function" ? nameVoice(name) : undefined;
+  }
   // реплика продавца сверху (иврит + транскрипция, перевод по нажатию) и звук
   function sellerSays(line) {
     const box = document.getElementById("q2Say");
@@ -262,8 +277,9 @@
     box.classList.remove("in"); void box.offsetWidth; box.classList.add("in");
     const ru = box.querySelector(".q2-ru");
     ru.onclick = () => { ru.textContent = g(line.ru); ru.classList.add("open"); };
-    box.querySelector(".q2-he").onclick = () => speak(he(line));
-    speak(he(line));
+    const voice = whoVoice(line);
+    box.querySelector(".q2-he").onclick = () => speak(he(line), { voice });
+    speak(he(line), { voice });
     const npc = document.querySelector("#q2Npc .ci");                 // человек «говорит» (рот двигается)
     // рот двигается, только если говорит сам человек на картинке (а не папа за кадром — "who" другого)
     if (npc && (!curWho || g(curWho) === g(Q.seller))) { npc.classList.add("talking"); clearTimeout(npc._tt); npc._tt = setTimeout(() => npc.classList.remove("talking"), 900 + he(line).length * 60); }
@@ -553,7 +569,7 @@
     };
     const bind = () => box.querySelectorAll(".q2-ask").forEach(b => b.onclick = () => {
       const it = st.items.find(x => x.id === b.dataset.id);
-      if (asked.has(it.id)) { speak(he(it.a)); return; }
+      if (asked.has(it.id)) { speak(he(it.a), { voice: whoVoice(it.a) }); return; }   // ответ хозяина — его голосом
       speak(he(it.q));
       if (!micOK()) ask(it);
       else { revealed.add(it.id); box.innerHTML = list(); bind(); hint(`Скажи: ⁨${he(it.q)}⁩ 🎤`); }
@@ -665,7 +681,7 @@
       if (my !== loadSeq || shown() !== from) return;
       qFile = id; Q = d; k = 0; placed = []; points = 0; mistakes = 0; voiceMiss = 0; curWho = ""; asked = new Set(); receiptExtra = null; receiptLines = null;
       quest = { id: "q-" + id, _ended: false };                       // общая переменная из quest.js — для «Назад» и статистики (app.js)
-      if (window.HPack) HPack.background(null, d.steps, false);              // 03.12: все реплики квеста — в память заранее (pack.js)
+      if (window.HPack) HPack.background(null, d.steps, false, true);              // 03.12: все реплики квеста — в память заранее (pack.js)
       shell();
       if (window.track) track("quest_start", "q-" + id);
       // карточка цели, как в старых квестах

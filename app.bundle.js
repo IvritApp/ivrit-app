@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612041403"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612041621"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -5041,15 +5041,15 @@ Object.keys(o).forEach(k => { if (k !== "_raw") walk(o[k], d + 1); });
 objs.forEach(o => walk(o, 0));
 return { texts, words };
 }
-function urlsFor(objs, split) {
+function urlsFor(objs, split, both) {
 const c = collect(objs, split !== false);
-const audio = typeof ttsFile === "function" ? c.texts.map(t => ttsFile(t)) : [];
+const audio = typeof ttsFile !== "function" ? [] : both ? c.texts.flatMap(t => [ttsFile(t, "m"), ttsFile(t, "f")]) : c.texts.map(t => ttsFile(t));
 const pics = window.wordPicUrl ? c.words.map(w => window.wordPicUrl(w)) : [];
 return audio.concat(pics).filter(Boolean);
 }
 const noIndex = () => typeof ttsIndex !== "undefined" && !ttsIndex;
 const ready = (ms) => within(Promise.all([typeof ttsReady !== "undefined" ? ttsReady : null, window.wordPicsReady || null]), ms);
-const later = (objs, split) => { if (noIndex() && typeof ttsReady !== "undefined") ttsReady.then(() => load(urlsFor(objs, split), { par: 3 })).catch(() => {}); };
+const later = (objs, split, both) => { if (noIndex() && typeof ttsReady !== "undefined") ttsReady.then(() => load(urlsFor(objs, split, both), { par: 3 })).catch(() => {}); };
 function prepare(lesson, queue, el, alive) {
 const ok = () => !alive || alive();
 const objs = [queue || [], lesson && lesson.words, lesson && lesson.phrases];
@@ -5073,9 +5073,9 @@ onProgress: (p) => { if (!bar) return; if (!ok()) { bar.remove(); bar = null; re
 }).then(() => { clearTimeout(show); if (bar) bar.remove(); });
 }).catch(() => {});
 }
-function background(lesson, queue, split) {
+function background(lesson, queue, split, both) {
 const objs = [queue || [], lesson && lesson.words, lesson && lesson.phrases];
-ready(3000).then(() => { later(objs, split); return load(urlsFor(objs, split), { par: 3 }); }).catch(() => {});
+ready(3000).then(() => { later(objs, split, both); return load(urlsFor(objs, split, both), { par: 3 }); }).catch(() => {});
 }
 const warmed = new Set();
 function warmLesson(id) {
@@ -5562,6 +5562,7 @@ if (window.showLoading) showLoading(screen, "Готовим урок"); else scr
 setIconHero(id);
 (given ? Promise.resolve(JSON.parse(JSON.stringify(given))) : fetch(`content/${COURSE_LANG}/lessons/${id}.json`).then(response => response.json()))
 .then(data => {
+if (!data._gv) data._gv = genderedTexts([...(data.words || []), ...(data.phrases || [])]);
 data.title = g(data.title);
 data.words = data.words.map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
 data.phrases = (data.phrases || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru), _raw: w._raw || (/\{[mf]:/.test(w.he + w.ru + (w.tr || "")) ? { he: w.he, tr: w.tr, ru: w.ru } : undefined) }));
@@ -5570,6 +5571,7 @@ queue = [...lesson.exercises];
 if (window.track) track("lesson_start", lessonTag(lesson));
 if (window.Hearts) Hearts.render();
 const my = lesson;
+if (!lesson._friend && typeof lessonFriendHTML === "function") lessonFriendHTML();
 const ready = window.HPack ? HPack.prepare(lesson, queue, screen, () => lesson === my && !lessonView.hidden)
 : Promise.resolve(ttsPreload(lesson.words.map(w => w.he).concat(lesson.phrases.map(p => p.he))));
 ready.then(() => { if (lesson === my && !lessonView.hidden) askTranslit(showStep); });
@@ -6273,10 +6275,38 @@ let h = 2166136261;
 for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
 return h.toString(16).padStart(8, "0") + "-" + s.length;
 }
+const VOICE_F_IDS = new Set(["tzila", "talia", "rina", "irit", "tova", "batya", "waitress", "neighbor", "doctor", "clerk"]);
+const VOICE_F_WORDS = new Set(["женщина", "продавщица", "хозяйка", "официантка", "регистратура", "врач", "сотрудница", "соседка",
+"учительница", "кассирша", "мама", "бабушка", "циля", "рина", "ирит", "това", "батья", "талия"]);
+function charVoice(id) { id = String(id || ""); return /^hero_f/.test(id) || VOICE_F_IDS.has(id) ? "f" : "m"; }
+function nameVoice(name) { return String(name || "").toLowerCase().split(/[^а-яё]+/).some(w => VOICE_F_WORDS.has(w)) ? "f" : "m"; }
+window.charVoice = charVoice; window.nameVoice = nameVoice;
+function defaultVoice(text) {
+const me = profile && profile.gender === "f" ? "f" : "m";
+if (lesson && lesson._friend && !lessonView.hidden) {
+if (text && lesson._gv && lesson._gv.includes(String(text).trim())) return me;
+return charVoice(lesson._friend);
+}
+return me;
+}
+function genderedTexts(items) {
+const other = profile && profile.gender === "f" ? "m" : "f";
+const form = (s, k) => String(s).replace(/\{m:([^}]*)\}/g, k === "m" ? "$1" : "").replace(/\{f:([^}]*)\}/g, k === "f" ? "$1" : "").trim().replace(/\s+/g, " ");
+const out = new Set();
+items.forEach(w => {
+const raw = w && (w._raw ? w._raw.he : w.he);
+if (typeof raw !== "string" || !/\{[mf]:/.test(raw)) return;
+const mine = g(raw).trim(), theirs = form(raw, other).split(" ").map(cleanTok);
+out.add(mine);
+mine.split(" ").forEach(t => { t = cleanTok(t); if (t && !theirs.includes(t)) out.add(t); });
+});
+return [...out];
+}
 function ttsFile(text, voice) {
 if (!ttsIndex || !text) return null;
-const v = voice || (profile && profile.gender === "f" ? "f" : "m"), n = ttsName(text);
-if (!ttsIndex[v].has(n)) return null;
+const n = ttsName(text);
+let v = voice === "m" || voice === "f" ? voice : defaultVoice(text);
+if (!ttsIndex[v].has(n)) { v = v === "m" ? "f" : "m"; if (!ttsIndex[v].has(n)) return null; }
 const r = ttsIndex.r[v] && ttsIndex.r[v][n];
 return `content/${COURSE_LANG}/audio/tts/${v}/${n}.mp3?v=${ttsIndex.v}${r ? "." + r : ""}`;
 }
@@ -7530,6 +7560,7 @@ if (!fitHooked) { fitHooked = true; window.addEventListener("resize", refit); }
 const n = Q.npc, box = document.getElementById("q2Npc"), nid = n ? g(n.id) : "";
 if (n && window.HirbisChars && HirbisChars.has(nid)) {
 box.innerHTML = charImgHTML(nid);
+box.dataset.vid = nid; box.dataset.vname = g(Q.seller);
 placeNpc(box, npcFor(Q.steps[0], Q.bg));
 } else box.remove();
 window.scrollTo(0, 0);
@@ -7558,6 +7589,16 @@ return true;
 }
 window.q2AskExit = askExit;
 function progress() { const b = document.getElementById("q2Bar"); if (b) b.style.width = Math.round(k / Q.steps.length * 100) + "%"; }
+function whoVoice(line) {
+const st = Q && Q.steps && Q.steps[k];
+const pick = (v) => { v = v ? g(v) : ""; return v === "m" || v === "f" ? v : ""; };
+const lv = pick(line && line.voice) || pick(st && st.voice);
+if (lv) return lv;
+const name = g(curWho || Q.seller), box = document.getElementById("q2Npc");
+if (box && box.dataset.vid && box.dataset.vname === name && typeof charVoice === "function") return charVoice(box.dataset.vid);
+if ((!curWho || g(curWho) === g(Q.seller)) && pick(Q.voice)) return pick(Q.voice);
+return typeof nameVoice === "function" ? nameVoice(name) : undefined;
+}
 function sellerSays(line) {
 const box = document.getElementById("q2Say");
 if (!box || !line) return;
@@ -7567,8 +7608,9 @@ box.innerHTML = `<div class="q2-who">${esc(g(curWho || Q.seller))}</div><div cla
 box.classList.remove("in"); void box.offsetWidth; box.classList.add("in");
 const ru = box.querySelector(".q2-ru");
 ru.onclick = () => { ru.textContent = g(line.ru); ru.classList.add("open"); };
-box.querySelector(".q2-he").onclick = () => speak(he(line));
-speak(he(line));
+const voice = whoVoice(line);
+box.querySelector(".q2-he").onclick = () => speak(he(line), { voice });
+speak(he(line), { voice });
 const npc = document.querySelector("#q2Npc .ci");
 if (npc && (!curWho || g(curWho) === g(Q.seller))) { npc.classList.add("talking"); clearTimeout(npc._tt); npc._tt = setTimeout(() => npc.classList.remove("talking"), 900 + he(line).length * 60); }
 }
@@ -7833,7 +7875,7 @@ nextBtn();
 };
 const bind = () => box.querySelectorAll(".q2-ask").forEach(b => b.onclick = () => {
 const it = st.items.find(x => x.id === b.dataset.id);
-if (asked.has(it.id)) { speak(he(it.a)); return; }
+if (asked.has(it.id)) { speak(he(it.a), { voice: whoVoice(it.a) }); return; }
 speak(he(it.q));
 if (!micOK()) ask(it);
 else { revealed.add(it.id); box.innerHTML = list(); bind(); hint(`Скажи: ⁨${he(it.q)}⁩ 🎤`); }
@@ -7932,7 +7974,7 @@ fetch(`content/${COURSE_LANG}/quests2/${id}.json`).then(r => r.json()).then(d =>
 if (my !== loadSeq || shown() !== from) return;
 qFile = id; Q = d; k = 0; placed = []; points = 0; mistakes = 0; voiceMiss = 0; curWho = ""; asked = new Set(); receiptExtra = null; receiptLines = null;
 quest = { id: "q-" + id, _ended: false };
-if (window.HPack) HPack.background(null, d.steps, false);
+if (window.HPack) HPack.background(null, d.steps, false, true);
 shell();
 if (window.track) track("quest_start", "q-" + id);
 const panel = document.getElementById("q2Panel");
@@ -7950,6 +7992,7 @@ try {
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 let DATA = null;
 const NAMES = { david: "Давид", tzila: "Циля" };
+const lineVoice = (f) => f.voice ? g(f.voice) : f.who && typeof charVoice === "function" ? charVoice(g(f.who)) : undefined;
 function load() {
 return DATA ? Promise.resolve(DATA) : fetch(`content/${COURSE_LANG}/scenes/scenes.json`).then(r => r.json()).then(j => (DATA = j.scenes || {}));
 }
@@ -8021,7 +8064,7 @@ if (f.line) {
 bub.hidden = false;
 bub.innerHTML = `<button class="cs-spk" type="button" aria-label="Послушать">${window.SPK || "🔊"}</button><div class="cs-who">${esc(NAMES[who] || "")}</div><div class="cs-he" dir="rtl">${esc(g(f.line.he))}</div><div class="cs-tr tr">${esc(g(f.line.tr || ""))}</div><div class="cs-ru">${esc(g(f.line.ru || ""))}</div>`;
 bub.classList.remove("in"); void bub.offsetWidth; bub.classList.add("in");
-speak(g(f.line.he));
+speak(g(f.line.he), { voice: lineVoice(f) });
 } else bub.hidden = true;
 const say = document.getElementById("csSay");
 if (f.say) { say.hidden = false; say.textContent = g(f.say); say.classList.remove("in"); void say.offsetWidth; say.classList.add("in"); }
@@ -8029,7 +8072,7 @@ else say.hidden = true;
 };
 let lastTap = 0;
 const next = () => { if (finished) return; const now = Date.now(); if (now - lastTap < 400) return; lastTap = now; i++; if (i >= sc.frames.length) { end(); return; } if (typeof playSound === "function" && i > 0) playSound("pop"); show(); };
-w.onclick = (e) => { if (e.target.closest("#csSkip")) return; if (e.target.closest(".cs-spk") && sc.frames[i] && sc.frames[i].line) { speak(g(sc.frames[i].line.he)); return; } next(); };
+w.onclick = (e) => { if (e.target.closest("#csSkip")) return; if (e.target.closest(".cs-spk") && sc.frames[i] && sc.frames[i].line) { speak(g(sc.frames[i].line.he), { voice: lineVoice(sc.frames[i]) }); return; } next(); };
 document.getElementById("csSkip").onclick = (e) => { e.stopPropagation(); end(); };
 next();
 }
@@ -9392,6 +9435,7 @@ if (!box) return;
 if (!id) { box.style.display = "none"; return; }
 box.style.display = "";
 if (box.dataset.rofe !== id && window.HirbisChars && HirbisChars.has(id)) { box.innerHTML = charImgHTML(id); box.dataset.rofe = id; }
+if (name) { box.dataset.vid = id; box.dataset.vname = api.g(name); }
 const p = NPC[id];
 if (p) { box.style.right = p.right + "%"; box.style.bottom = p.bottom + "%"; box.style.height = p.h + "%"; }
 }
@@ -9887,6 +9931,7 @@ function setNpc(api, job, enter) {
 const box = document.getElementById("q2Npc");
 if (!box || !job) return;
 if (box.dataset.av !== job.boss && window.charImgHTML && window.HirbisChars && HirbisChars.has(job.boss)) { box.innerHTML = charImgHTML(job.boss); box.dataset.av = job.boss; }
+box.dataset.vid = job.boss; box.dataset.vname = api.g(job.who || "");
 const n = job.npc || {};
 box.style.right = (n.right ?? 3) + "%"; box.style.bottom = (n.bottom ?? 6) + "%"; box.style.height = (n.h ?? 54) + "%";
 box.style.display = "";
@@ -11162,7 +11207,7 @@ const esc = (s) => String(s).replace(/"/g, "&quot;");
 const fPart = (String(r.he).match(/\{f:([^}]*)\}/g) || []).join(" ").replace(/[֑-ׇ]/g, "");
 const toYou = p.to === "you" || /אַתָּה|אַתְּ|אתה/.test(r.he) || /(^|[\s{:])(את|לך|שלך|ממך|אותך|עלייך|עליך)(?=[\s}?!.,]|$)/.test(fPart) || /(^|[\s{:])ת\S+י(?=[\s}?!.,]|$)/.test(fPart);
 const who = (k) => toYou ? (k === "m" ? "Парню" : "Девушке") : (k === "m" ? "Говорит парень" : "Говорит девушка");
-const one = (x, k) => `<button type="button" class="cd-gf${k === me ? " me" : ""}" data-he="${esc(x.he)}">
+const one = (x, k) => `<button type="button" class="cd-gf${k === me ? " me" : ""}" data-he="${esc(x.he)}" data-v="${toYou ? "" : k}">
         <span class="cd-gf-who">${k === "m" ? "🙋‍♂️" : "🙋‍♀️"}<small>${who(k)}${k === me ? (toYou ? " · тебе" : " · ты") : ""}</small></span>
         <b dir="rtl">${x.he}</b><span class="tr">${x.tr || ""}</span><span class="cd-gf-ru">${x.ru}</span></button>`;
 return `<div class="cd-gfs">${one(m, "m")}${one(f, "f")}</div>`;
@@ -11202,7 +11247,7 @@ screen.innerHTML = `
 const sayIt = () => { speak(p.he, { audio: p.audio }); const b = document.getElementById("cd-say"); if (b) { b.classList.remove("ping"); void b.offsetWidth; b.classList.add("ping"); } };
 document.getElementById("cd-say").onclick = sayIt;
 document.getElementById("cd-pair").onclick = (e) => { if (!e.target.closest("#cd-say")) sayIt(); };
-document.querySelectorAll(".cd-gf").forEach(b => b.onclick = () => speak(b.dataset.he));
+document.querySelectorAll(".cd-gf").forEach(b => b.onclick = () => speak(b.dataset.he, b.dataset.v ? { voice: b.dataset.v } : undefined));
 setTimeout(sayIt, 350);
 document.getElementById("cd-go").onclick = function () {
 if (this.disabled) return; this.disabled = true;
@@ -15619,7 +15664,7 @@ const litN = (s) => DATES.filter(d => (s || st()).c[d]).length;
 const missed = (s) => { const t = todayDate(); return DATES.filter(d => d < t && !s.c[d]); };
 const freezes = () => { const s = store.get("streak", {}) || {}; return s.freezes == null ? 1 : +s.freezes || 0; };
 const voiceOn = () => !(typeof settings === "object" && settings && +settings.voice === 0);
-const say = (he) => { if (voiceOn() && typeof speak === "function") speak(G(he)); };
+const say = (he, voice) => { if (voiceOn() && typeof speak === "function") speak(G(he), voice ? { voice } : undefined); };
 const canMic = () => typeof canSpeakNow === "function" && canSpeakNow() && typeof listenHe === "function";
 const load = () => DATA ? Promise.resolve(DATA) : fetch("content/he/hanukkah.json").then(r => r.json()).then(j => (DATA = j));
 const testing = () => KEY() === "hk_test";
@@ -15881,9 +15926,9 @@ sec().insertAdjacentHTML("beforeend", `<div class="hk-scene"><img class="hk-bg" 
         <div class="hk-opts"${canMic() ? " hidden" : ""}>${opts.map((o, j) => `<button class="hk-opt" data-j="${j}"><span dir="rtl">${esc(G(o.he))}</span><i class="tr">${esc(G(o.tr))} — ${esc(G(o.ru))}</i></button>`).join("")}</div>
         ${canMic() ? `<button class="hk-mic wide" id="hkMic">🎤 Нажми и ответь</button>
           <div class="hk-alt"><button id="hkHint">💡 Подсказка</button><button id="hkNoMic">🙊 Не могу говорить</button></div>` : ""}<div class="hk-micres" id="hkMicRes"></div>`);
-say(S.he);
+say(S.he, "m");
 const npc = sec().querySelector(".hk-npc"); if (npc) setTimeout(() => npc.classList.remove("talking"), 1800);
-sec().querySelector("#hkAgain").onclick = () => say(S.he);
+sec().querySelector("#hkAgain").onclick = () => say(S.he, "m");
 let busy = false;
 const pick = (j) => {
 if (busy || !live()) return;

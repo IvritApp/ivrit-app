@@ -36,6 +36,7 @@
     if (!id) { box.style.display = "none"; return; }
     box.style.display = "";
     if (box.dataset.rofe !== id && window.HirbisChars && HirbisChars.has(id)) { box.innerHTML = charImgHTML(id); box.dataset.rofe = id; }
+    if (name) { box.dataset.vid = id; box.dataset.vname = api.g(name); }   // quest2.js whoVoice: голос — по картинке
     const p = NPC[id];
     if (p) { box.style.right = p.right + "%"; box.style.bottom = p.bottom + "%"; box.style.height = p.h + "%"; }
   }

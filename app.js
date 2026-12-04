@@ -580,6 +580,8 @@ function startLesson(id) {
 
   (given ? Promise.resolve(JSON.parse(JSON.stringify(given))) : fetch(`content/${COURSE_LANG}/lessons/${id}.json`).then(response => response.json()))
     .then(data => {
+      // тексты «в роде игрока» — звучат его голосом, остальное — голосом ведущего (defaultVoice); считаем до g(), пока видны {m:}/{f:}
+      if (!data._gv) data._gv = genderedTexts([...(data.words || []), ...(data.phrases || [])]);
       // слова и названия — в форме игрока (парень / девушка)
       data.title = g(data.title);
       data.words = data.words.map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
@@ -591,6 +593,8 @@ function startLesson(id) {
       if (window.Hearts) Hearts.render();
       // 03.12: все звуки и картинки урока — в память телефона ДО первого задания (не дольше 6 с), дальше сеть не нужна
       const my = lesson;
+      // ведущий части выбирается ДО загрузки звуков: слова урока говорит его голос (defaultVoice) — их и качаем заранее
+      if (!lesson._friend && typeof lessonFriendHTML === "function") lessonFriendHTML();
       const ready = window.HPack ? HPack.prepare(lesson, queue, screen, () => lesson === my && !lessonView.hidden)
         : Promise.resolve(ttsPreload(lesson.words.map(w => w.he).concat(lesson.phrases.map(p => p.he))));
       ready.then(() => { if (lesson === my && !lessonView.hidden) askTranslit(showStep); });
@@ -1398,10 +1402,46 @@ function ttsName(s) {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
   return h.toString(16).padStart(8, "0") + "-" + s.length;
 }
+// 04.12 (владелец: «голос по персонажу»): реплику говорит голос ТОГО, кто её говорит, а не голос пола игрока.
+// tts_build.ps1 озвучивает каждый текст обоими голосами в обеих формах ({m:}/{f:}), поэтому любое сочетание есть.
+// Женские голоса — по id персонажа (chars.js) или по имени говорящего (quests2 "seller"/"who").
+const VOICE_F_IDS = new Set(["tzila", "talia", "rina", "irit", "tova", "batya", "waitress", "neighbor", "doctor", "clerk"]);
+// целыми словами (не «Това» внутри «товар»); «врач» — женский: врач A1 — женщина (у мужчины-врача ставить "voice": "m")
+const VOICE_F_WORDS = new Set(["женщина", "продавщица", "хозяйка", "официантка", "регистратура", "врач", "сотрудница", "соседка",
+  "учительница", "кассирша", "мама", "бабушка", "циля", "рина", "ирит", "това", "батья", "талия"]);
+function charVoice(id) { id = String(id || ""); return /^hero_f/.test(id) || VOICE_F_IDS.has(id) ? "f" : "m"; }
+function nameVoice(name) { return String(name || "").toLowerCase().split(/[^а-яё]+/).some(w => VOICE_F_WORDS.has(w)) ? "f" : "m"; }
+window.charVoice = charVoice; window.nameVoice = nameVoice;
+// голос по умолчанию: в уроке — ведущий урока (lesson._friend: Давид, Циля, официантка…), иначе — голос игрока.
+// Но фразы «в роде игрока» (lesson._gv: тексты из {m:}/{f:}, «אֲנִי רוֹצֶה» у парня) — голосом игрока: их ему потом говорить самому
+function defaultVoice(text) {
+  const me = profile && profile.gender === "f" ? "f" : "m";
+  if (lesson && lesson._friend && !lessonView.hidden) {
+    if (text && lesson._gv && lesson._gv.includes(String(text).trim())) return me;
+    return charVoice(lesson._friend);
+  }
+  return me;
+}
+// какие тексты урока зависят от рода игрока: целиком и отдельные слова, которые в другой форме другие
+function genderedTexts(items) {
+  const other = profile && profile.gender === "f" ? "m" : "f";
+  const form = (s, k) => String(s).replace(/\{m:([^}]*)\}/g, k === "m" ? "$1" : "").replace(/\{f:([^}]*)\}/g, k === "f" ? "$1" : "").trim().replace(/\s+/g, " ");
+  const out = new Set();
+  items.forEach(w => {
+    const raw = w && (w._raw ? w._raw.he : w.he);
+    if (typeof raw !== "string" || !/\{[mf]:/.test(raw)) return;
+    const mine = g(raw).trim(), theirs = form(raw, other).split(" ").map(cleanTok);
+    out.add(mine);
+    mine.split(" ").forEach(t => { t = cleanTok(t); if (t && !theirs.includes(t)) out.add(t); });
+  });
+  return [...out];
+}
 function ttsFile(text, voice) {
   if (!ttsIndex || !text) return null;
-  const v = voice || (profile && profile.gender === "f" ? "f" : "m"), n = ttsName(text);
-  if (!ttsIndex[v].has(n)) return null;
+  const n = ttsName(text);
+  let v = voice === "m" || voice === "f" ? voice : defaultVoice(text);
+  // этим голосом файла ещё нет (не доозвучили) — живой голос другого пола лучше, чем голос телефона
+  if (!ttsIndex[v].has(n)) { v = v === "m" ? "f" : "m"; if (!ttsIndex[v].has(n)) return null; }
   const r = ttsIndex.r[v] && ttsIndex.r[v][n];                  // переозвучен (ударение) — новый ?v, чтобы не играл старый из кэша
   return `content/${COURSE_LANG}/audio/tts/${v}/${n}.mp3?v=${ttsIndex.v}${r ? "." + r : ""}`;
 }

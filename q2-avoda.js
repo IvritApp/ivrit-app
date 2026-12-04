@@ -32,6 +32,7 @@
     const box = document.getElementById("q2Npc");
     if (!box || !job) return;
     if (box.dataset.av !== job.boss && window.charImgHTML && window.HirbisChars && HirbisChars.has(job.boss)) { box.innerHTML = charImgHTML(job.boss); box.dataset.av = job.boss; }
+    box.dataset.vid = job.boss; box.dataset.vname = api.g(job.who || "");   // quest2.js whoVoice: его реплики — голосом картинки
     const n = job.npc || {};
     box.style.right = (n.right ?? 3) + "%"; box.style.bottom = (n.bottom ?? 6) + "%"; box.style.height = (n.h ?? 54) + "%";
     box.style.display = "";

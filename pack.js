@@ -105,16 +105,17 @@
     objs.forEach(o => walk(o, 0));
     return { texts, words };
   }
-  function urlsFor(objs, split) {
+  // both — звук обоими голосами (квест: продавец говорит своим голосом, игрок — своим; 04.12 «голос по персонажу»)
+  function urlsFor(objs, split, both) {
     const c = collect(objs, split !== false);
-    const audio = typeof ttsFile === "function" ? c.texts.map(t => ttsFile(t)) : [];
+    const audio = typeof ttsFile !== "function" ? [] : both ? c.texts.flatMap(t => [ttsFile(t, "m"), ttsFile(t, "f")]) : c.texts.map(t => ttsFile(t));
     const pics = window.wordPicUrl ? c.words.map(w => window.wordPicUrl(w)) : [];
     return audio.concat(pics).filter(Boolean);
   }
   const noIndex = () => typeof ttsIndex !== "undefined" && !ttsIndex;
   const ready = (ms) => within(Promise.all([typeof ttsReady !== "undefined" ? ttsReady : null, window.wordPicsReady || null]), ms);
   // список озвучки пришёл позже — докачать звуки ещё раз (иначе урок остался бы со звуком из сети)
-  const later = (objs, split) => { if (noIndex() && typeof ttsReady !== "undefined") ttsReady.then(() => load(urlsFor(objs, split), { par: 3 })).catch(() => {}); };
+  const later = (objs, split, both) => { if (noIndex() && typeof ttsReady !== "undefined") ttsReady.then(() => load(urlsFor(objs, split, both), { par: 3 })).catch(() => {}); };
 
   // перед уроком: полоска под «Готовим урок», не дольше 6 с (вместе с ожиданием списков)
   function prepare(lesson, queue, el, alive) {
@@ -141,9 +142,9 @@
     }).catch(() => {});
   }
   // в фоне (продолжение урока после перезагрузки, квест); split:false — фразы целиком, без отдельных слов
-  function background(lesson, queue, split) {
+  function background(lesson, queue, split, both) {
     const objs = [queue || [], lesson && lesson.words, lesson && lesson.phrases];
-    ready(3000).then(() => { later(objs, split); return load(urlsFor(objs, split), { par: 3 }); }).catch(() => {});
+    ready(3000).then(() => { later(objs, split, both); return load(urlsFor(objs, split, both), { par: 3 }); }).catch(() => {});
   }
 
   // с дорожки: следующий урок — в хранилище телефона (в память не кладём), по 2 файла, не на «экономии трафика»

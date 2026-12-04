@@ -37,7 +37,7 @@
   const missed = (s) => { const t = todayDate(); return DATES.filter(d => d < t && !s.c[d]); };
   const freezes = () => { const s = store.get("streak", {}) || {}; return s.freezes == null ? 1 : +s.freezes || 0; };
   const voiceOn = () => !(typeof settings === "object" && settings && +settings.voice === 0);
-  const say = (he) => { if (voiceOn() && typeof speak === "function") speak(G(he)); };
+  const say = (he, voice) => { if (voiceOn() && typeof speak === "function") speak(G(he), voice ? { voice } : undefined); };
   const canMic = () => typeof canSpeakNow === "function" && canSpeakNow() && typeof listenHe === "function";
   const load = () => DATA ? Promise.resolve(DATA) : fetch("content/he/hanukkah.json").then(r => r.json()).then(j => (DATA = j));
   const testing = () => KEY() === "hk_test";                        // тест: настоящие очки и заморозки не трогаем
@@ -328,9 +328,9 @@
         <div class="hk-opts"${canMic() ? " hidden" : ""}>${opts.map((o, j) => `<button class="hk-opt" data-j="${j}"><span dir="rtl">${esc(G(o.he))}</span><i class="tr">${esc(G(o.tr))} — ${esc(G(o.ru))}</i></button>`).join("")}</div>
         ${canMic() ? `<button class="hk-mic wide" id="hkMic">🎤 Нажми и ответь</button>
           <div class="hk-alt"><button id="hkHint">💡 Подсказка</button><button id="hkNoMic">🙊 Не могу говорить</button></div>` : ""}<div class="hk-micres" id="hkMicRes"></div>`);
-      say(S.he);
+      say(S.he, "m");                                   // продавец пекарни — мужской голос (04.12 «голос по персонажу»)
       const npc = sec().querySelector(".hk-npc"); if (npc) setTimeout(() => npc.classList.remove("talking"), 1800);
-      sec().querySelector("#hkAgain").onclick = () => say(S.he);
+      sec().querySelector("#hkAgain").onclick = () => say(S.he, "m");
       let busy = false;
       const pick = (j) => {
         if (busy || !live()) return;

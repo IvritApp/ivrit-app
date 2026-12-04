@@ -300,7 +300,8 @@
     const fPart = (String(r.he).match(/\{f:([^}]*)\}/g) || []).join(" ").replace(/[֑-ׇ]/g, "");
     const toYou = p.to === "you" || /אַתָּה|אַתְּ|אתה/.test(r.he) || /(^|[\s{:])(את|לך|שלך|ממך|אותך|עלייך|עליך)(?=[\s}?!.,]|$)/.test(fPart) || /(^|[\s{:])ת\S+י(?=[\s}?!.,]|$)/.test(fPart);
     const who = (k) => toYou ? (k === "m" ? "Парню" : "Девушке") : (k === "m" ? "Говорит парень" : "Говорит девушка");
-    const one = (x, k) => `<button type="button" class="cd-gf${k === me ? " me" : ""}" data-he="${esc(x.he)}">
+    // голос кнопки (04.12): «говорит парень/девушка» — голосом этого пола; «тебе» — голосом ведущего (он и обращается)
+    const one = (x, k) => `<button type="button" class="cd-gf${k === me ? " me" : ""}" data-he="${esc(x.he)}" data-v="${toYou ? "" : k}">
         <span class="cd-gf-who">${k === "m" ? "🙋‍♂️" : "🙋‍♀️"}<small>${who(k)}${k === me ? (toYou ? " · тебе" : " · ты") : ""}</small></span>
         <b dir="rtl">${x.he}</b><span class="tr">${x.tr || ""}</span><span class="cd-gf-ru">${x.ru}</span></button>`;
     return `<div class="cd-gfs">${one(m, "m")}${one(f, "f")}</div>`;
@@ -343,7 +344,7 @@
     const sayIt = () => { speak(p.he, { audio: p.audio }); const b = document.getElementById("cd-say"); if (b) { b.classList.remove("ping"); void b.offsetWidth; b.classList.add("ping"); } };
     document.getElementById("cd-say").onclick = sayIt;
     document.getElementById("cd-pair").onclick = (e) => { if (!e.target.closest("#cd-say")) sayIt(); };
-    document.querySelectorAll(".cd-gf").forEach(b => b.onclick = () => speak(b.dataset.he));
+    document.querySelectorAll(".cd-gf").forEach(b => b.onclick = () => speak(b.dataset.he, b.dataset.v ? { voice: b.dataset.v } : undefined));
     setTimeout(sayIt, 350);
     document.getElementById("cd-go").onclick = function () {
       if (this.disabled) return; this.disabled = true;

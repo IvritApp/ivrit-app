@@ -10,6 +10,8 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   let DATA = null;
   const NAMES = { david: "Давид", tzila: "Циля" };
+  // 04.12: реплику говорит голос того, кто говорит (who = id персонажа; "voice" у кадра — явно); без who — голос игрока
+  const lineVoice = (f) => f.voice ? g(f.voice) : f.who && typeof charVoice === "function" ? charVoice(g(f.who)) : undefined;
 
   // есть ли сценка у квеста и не видел ли её игрок → then(есть/нет)
   function load() {
@@ -95,7 +97,7 @@
         bub.hidden = false;
         bub.innerHTML = `<button class="cs-spk" type="button" aria-label="Послушать">${window.SPK || "🔊"}</button><div class="cs-who">${esc(NAMES[who] || "")}</div><div class="cs-he" dir="rtl">${esc(g(f.line.he))}</div><div class="cs-tr tr">${esc(g(f.line.tr || ""))}</div><div class="cs-ru">${esc(g(f.line.ru || ""))}</div>`;
         bub.classList.remove("in"); void bub.offsetWidth; bub.classList.add("in");
-        speak(g(f.line.he));
+        speak(g(f.line.he), { voice: lineVoice(f) });
       } else bub.hidden = true;
       // подпись рассказчика
       const say = document.getElementById("csSay");
@@ -106,7 +108,7 @@
     // двойной тап не проглатывает кадр
     const next = () => { if (finished) return; const now = Date.now(); if (now - lastTap < 400) return; lastTap = now; i++; if (i >= sc.frames.length) { end(); return; } if (typeof playSound === "function" && i > 0) playSound("pop"); show(); };
     // нажатие где угодно — дальше; 🔊 в облачке — послушать ещё раз
-    w.onclick = (e) => { if (e.target.closest("#csSkip")) return; if (e.target.closest(".cs-spk") && sc.frames[i] && sc.frames[i].line) { speak(g(sc.frames[i].line.he)); return; } next(); };
+    w.onclick = (e) => { if (e.target.closest("#csSkip")) return; if (e.target.closest(".cs-spk") && sc.frames[i] && sc.frames[i].line) { speak(g(sc.frames[i].line.he), { voice: lineVoice(sc.frames[i]) }); return; } next(); };
     document.getElementById("csSkip").onclick = (e) => { e.stopPropagation(); end(); };
     next();
   }
