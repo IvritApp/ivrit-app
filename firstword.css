@@ -1,0 +1,26 @@
+/* ПЕРВОЕ СЛОВО (04.12): firstword.js — до знакомства. Цвета — из темы (var(--bg)/var(--text)). */
+.fw-tag { display: inline-block; margin: 4px auto 10px; padding: 5px 14px; border-radius: 999px; background: #efe8ff; color: #6a3de8; font-size: 15px; font-weight: 800; }
+.fw-card { position: relative; margin: 0 auto 6px; max-width: 320px; padding: 16px 16px 14px; border-radius: 22px; background: var(--bg); color: var(--text);
+  border: 2px solid #e5e5e5; border-bottom-width: 5px; cursor: pointer; }
+.fw-pic { display: flex; justify-content: center; margin-bottom: 6px; }
+.fw-pic img, .fw-pic svg { max-width: 120px; max-height: 120px; }
+.fw-he { font-size: 48px; line-height: 1.15; font-weight: 600; }
+.fw-tr { font-size: 18px; color: var(--hint); margin-top: 2px; }
+.fw-ru { font-size: 22px; font-weight: 800; margin-top: 6px; }
+.fw-spk { position: absolute; top: 10px; right: 10px; width: 46px; height: 46px; border-radius: 50%; border: none; background: #1cb0f6; color: #fff; font-size: 20px;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 0 #1593cf; cursor: pointer; }
+.fw-spk:active { transform: translateY(2px); box-shadow: none; }
+#ob-step #fwNext, #ob-step #fwGo { margin-top: 14px; }
+.fw-q { display: inline-flex; align-items: center; gap: 12px; margin: 4px auto 16px; padding: 10px 20px; border-radius: 20px; border: 2px solid #e5e5e5; border-bottom-width: 4px;
+  background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
+.fw-opts { display: flex; flex-direction: column; gap: 10px; max-width: 340px; margin: 0 auto; }
+.fw-opt { padding: 15px; border-radius: 16px; border: 2px solid #e5e5e5; border-bottom-width: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 19px; font-weight: 700; cursor: pointer; }
+.fw-opt:active { transform: translateY(2px); }
+.fw-opt.good { background: #d7ffb8; border-color: #58cc02; color: #3c8c00; }
+.fw-opt.bad { background: #ffdfe0; border-color: #ff4b4b; color: #c93a3a; animation: fwShake .35s ease; }
+@keyframes fwShake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.fw-won { display: flex; flex-direction: column; align-items: center; margin: 8px auto 12px; padding: 14px 18px; border-radius: 20px; background: #d7ffb8; color: #2f6f00; max-width: 320px; }
+.fw-won .fw-ru { font-size: 19px; margin-top: 2px; }
+@media (max-height: 700px) { .fw-he { font-size: 40px; } .fw-pic img, .fw-pic svg { max-width: 90px; max-height: 90px; }
+  #onboarding.fw-on #homeBird { zoom: .55; } }   /* 375×667: иначе «Дальше» уходит за нижний край */
+@media (prefers-reduced-motion: reduce) { .fw-opt.bad { animation: none; } }

@@ -58,6 +58,6 @@
   }
   setInterval(() => flush(false), 20000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(true); });
-  window.addEventListener("load", () => { track("app_open"); setTimeout(() => flush(false), 5000); });
+  window.addEventListener("load", () => { track("app_open", window.HIRBIS_SRC || ""); /* 04.12: метка ролика (?src=s1 от бота), firstword.js */ setTimeout(() => flush(false), 5000); });
   window.HirbisTelemetry = { flush, errors: errs, events: evs };
 })();

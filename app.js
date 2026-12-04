@@ -178,6 +178,9 @@ function setGreeting() {
   document.getElementById("hello").textContent = name ? "Шалом, " + name + "!" : "Шалом!";
 }
 
+// первое слово до анкеты — только новичку (не при «Сменить имя» и не тому, кто его уже видел)
+// (firstword.js в склейке ПОСЛЕ app.js — при первой отрисовке его ещё нет, поэтому сам файл проверяем только при нажатии)
+const fwNeed = () => !profile && !store.get("firstWord", null);
 function showOnboarding() {
   homeView.hidden = true; lessonView.hidden = true; onboardView.hidden = false;
   // тот же живой Хибри, что и на главном экране: машет, улетает за гостинцами, скучает через 7 сек
@@ -187,13 +190,17 @@ function showOnboarding() {
                 avatar: profile ? profile.avatar : null, avatarGender: profile ? profile.gender : null };
 
   const steps = [
-    // 1. Хибри здоровается
-    () => `
+    // 1. Хибри здоровается. 04.12 (решение владельца): сначала первое слово (firstword.js), анкета — потом
+    () => fwNeed() ? `
+      <h1 class="ob-title">Шалом! Я Хибри 👋</h1>
+      <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Без анкет — давай сразу первое слово!</p>
+      <button class="btn blue" data-next>Давай! 🚀</button>` : `
       <h1 class="ob-title">Шалом! Я Хибри 👋</h1>
       <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Сначала давай познакомимся!</p>
       <button class="btn blue" data-next>Привет, Хибри!</button>`,
     // 2. Имя и пол
     () => `
+      ${store.get("firstWord", null) && !profile ? `<div class="fw-tag">✓ Первое слово выучено</div>` : ""}
       <h1 class="ob-title">Как тебя зовут?</h1>
       <input class="ob-input" id="ob-name" maxlength="20" placeholder="Твоё имя" value="${String(draft.name || "").replace(/[&"<>]/g, ch => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[ch])}">
       <p class="ob-text small">В иврите слова меняются в зависимости от того, кто говорит. Я буду учить тебя твоей форме.</p>
@@ -265,6 +272,7 @@ function showOnboarding() {
       const S_NICK = 2, S_STORY = 3;
       if (i === S_STORY) speak(STORY[draft.gender].ready.he, { voice: draft.gender === "f" ? "f" : "m" });   // профиля ещё нет — голос по выбранному полу
       if (i === S_NICK) { if (!draft.nickOk) return; hirbisSync.chooseHandle(draft.nick); i = S_STORY; render(); return; }
+      if (i === 0 && fwNeed() && window.FirstWord) { FirstWord.run(obStep, () => { i = 1; render(); }); return; }   // первое слово — до анкеты
       if (i === 1) {                                   // после имени и пола — создаём героя
         const base = draft.avatar && draft.avatarGender === draft.gender ? draft.avatar : HirbisAvatar.defaults(draft.gender);
         stopHomeBird();

@@ -70,8 +70,29 @@ def pay_support_text():
             ", укажи свой ник в Hirbis и дату оплаты. Ответим в течение 24 часов.")
 
 
-def start_text(name):
+# 04.12: a person came from a video (/start s1 …) — say we know which one: the app opens with that word first (firstword.js)
+ROLLS = {
+    "s1": "острое слово «хариф» 🌶", "s2": "шаурма в лафе 🌯", "s3": "слово «кан» — «тут» 🌯",
+    "s4": "автобус и «тахана» 🚌", "s5": "рынок и «якар» 🍉", "s7": "Ханука и «нес» — чудо 🕎",
+    "s10": "«агвания» — помидор 🍅", "s11": "«хаг самеах» 🕎", "s12": "рынок и «ло, тода» 🍉",
+}
+
+
+def roll_of(payload):
+    """s1, s9b, s12_vk → the video code (letters, digits, _ - only) or "" """
+    p = (payload or "").strip().lower()[:24]
+    return p if p and all(ch.isalnum() or ch in "_-" for ch in p) and p.isascii() else ""
+
+
+def start_text(name, payload=""):
     hello = f"Шалом, {name}! 👋" if name else "Шалом! 👋"
+    code = roll_of(payload)
+    base = code.rstrip("abcdefghijklmnopqrstuvwxyz_-") if code.startswith("s") else ""
+    if base in ROLLS:
+        return (f"{hello}\n\n"
+                f"Ты из ролика — {ROLLS[base]}\n"
+                "Жми кнопку: первым делом это слово — скажи его вслух 🎤\n\n"
+                "Ялла! 👇")
     return (f"{hello}\n\n"
             "Я Хибри, удод из Израиля. Научу тебя говорить на иврите, "
             "не зубрёжкой, а как в жизни: шаурма, квартира, автобус, рынок.\n\n"
@@ -97,8 +118,11 @@ def api(token, method, payload=None, timeout=20):
         return json.loads(r.read())
 
 
-def app_button():
-    return {"inline_keyboard": [[{"text": BUTTON, "web_app": {"url": APP_URL}}]]}
+def app_button(payload=""):
+    """The button opens the app; a video code goes into the address (?src=s1) — the app shows that word first."""
+    code = roll_of(payload)
+    url = APP_URL + ("?src=" + code if code else "")
+    return {"inline_keyboard": [[{"text": BUTTON, "web_app": {"url": url}}]]}
 
 
 def setup_profile(token):
@@ -248,7 +272,9 @@ def handle(token, db, msg):
     if text.startswith("/start"):
         payload = text[6:].strip()                # /start <code> — for future invite links
         remember(db, user, payload)
-        reply = start_text(name)
+        reply = start_text(name, payload)
+        api(token, "sendMessage", {"chat_id": chat.get("id"), "text": reply, "reply_markup": app_button(payload)})
+        return
     elif text.startswith("/help"):
         reply = HELP_TEXT
     elif text.startswith("/paysupport"):         # Telegram requires this command for bots that sell for Stars

@@ -1025,7 +1025,8 @@ def short_nick_ok(c, uid, h, is_admin):
 # Ошибки JS склеиваются по «подписи» (текст + файл + строка), чтобы одна ошибка у ста игроков была одной строкой.
 # События — только из списка EVENTS, с счётчиком за день (МСК) и числом разных игроков. Без текста от игрока.
 EVENTS = {"app_open", "lesson_start", "lesson_end", "lesson_exit", "quest_start", "quest_end", "quest_exit",
-          "hearts_out", "repeat_start", "feedback_open"}
+          "hearts_out", "repeat_start", "feedback_open",
+          "first_word", "first_word_ok"}   # 04.12: первое слово до анкеты (x = метка ролика s1…, "none")
 EVENT_X_RE = re.compile(r"^[a-z0-9.\-]{0,24}$")
 TLM_LIMIT = {}                    # tg_id → (час, сколько записей) — не больше 200 в час от одного игрока
 TLM_DAYS = 30                     # ошибки и события старше — удаляются
