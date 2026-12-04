@@ -48,10 +48,10 @@
     { id: "hearts", kind: "hearts", name: "Полные сердечки", ic: "❤️", price: { bur: 300 } },
     // 03.12 (ekonomika.md «ОБРАЗЫ ГЕРОЯ» v2): образ героя — за 🥐 (price) или сразу за 💎 (alt); подходит любому герою.
     // Свитер (9) — только награда Хануки. Легендарные (позже) — только за 🥐 и с условием (need с сервера).
-    { id: "look_7", kind: "look", look: 7, name: "Спорт", ic: "🏃", price: { bur: 1200 }, alt: { gems: 40 } },
-    { id: "look_10", kind: "look", look: 10, name: "Лето", ic: "🏖", price: { bur: 1200 }, alt: { gems: 40 } },
-    { id: "look_6", kind: "look", look: 6, name: "Праздник", ic: "🎉", price: { bur: 3000 }, alt: { gems: 100 }, rare: true },
-    { id: "look_8", kind: "look", look: 8, name: "Зима", ic: "❄️", price: { bur: 3000 }, alt: { gems: 100 }, rare: true },
+    { id: "look_7", kind: "look", look: 7, name: "Спорт", ic: "🏃", price: { bur: 1200 }, alt: { gems: 100 } },
+    { id: "look_10", kind: "look", look: 10, name: "Лето", ic: "🏖", price: { bur: 1200 }, alt: { gems: 100 } },
+    { id: "look_6", kind: "look", look: 6, name: "Праздник", ic: "🎉", price: { bur: 3000 }, alt: { gems: 150 }, rare: true },
+    { id: "look_8", kind: "look", look: 8, name: "Зима", ic: "❄️", price: { bur: 3000 }, alt: { gems: 150 }, rare: true },
     { id: "look_9", kind: "look", look: 9, name: "Ханукальный свитер", ic: "🕎", price: { bur: 0 }, event: "hanukkah" },
     // ускоритель: 7 дней 🥐 за учёбу ×2 (срок складывается, не больше 28 дней вперёд)
     { id: "double_bur", kind: "boost", name: "Двойные бурекасы", ic: "⚡", price: { gems: 60 } }

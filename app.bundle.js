@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612032315"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612032355"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -12843,10 +12843,10 @@ const CAT = [
 { id: "nick_slot", kind: "nick_slot", name: "Ещё одно место под ник", ic: "➕", price: { gems: 100 } },
 { id: "freeze", kind: "freeze", name: "Заморозка серии", ic: "❄️", price: { bur: 150 } },
 { id: "hearts", kind: "hearts", name: "Полные сердечки", ic: "❤️", price: { bur: 300 } },
-{ id: "look_7", kind: "look", look: 7, name: "Спорт", ic: "🏃", price: { bur: 1200 }, alt: { gems: 40 } },
-{ id: "look_10", kind: "look", look: 10, name: "Лето", ic: "🏖", price: { bur: 1200 }, alt: { gems: 40 } },
-{ id: "look_6", kind: "look", look: 6, name: "Праздник", ic: "🎉", price: { bur: 3000 }, alt: { gems: 100 }, rare: true },
-{ id: "look_8", kind: "look", look: 8, name: "Зима", ic: "❄️", price: { bur: 3000 }, alt: { gems: 100 }, rare: true },
+{ id: "look_7", kind: "look", look: 7, name: "Спорт", ic: "🏃", price: { bur: 1200 }, alt: { gems: 100 } },
+{ id: "look_10", kind: "look", look: 10, name: "Лето", ic: "🏖", price: { bur: 1200 }, alt: { gems: 100 } },
+{ id: "look_6", kind: "look", look: 6, name: "Праздник", ic: "🎉", price: { bur: 3000 }, alt: { gems: 150 }, rare: true },
+{ id: "look_8", kind: "look", look: 8, name: "Зима", ic: "❄️", price: { bur: 3000 }, alt: { gems: 150 }, rare: true },
 { id: "look_9", kind: "look", look: 9, name: "Ханукальный свитер", ic: "🕎", price: { bur: 0 }, event: "hanukkah" },
 { id: "double_bur", kind: "boost", name: "Двойные бурекасы", ic: "⚡", price: { gems: 60 } }
 ];

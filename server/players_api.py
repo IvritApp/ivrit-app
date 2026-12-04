@@ -639,10 +639,10 @@ CATALOG = {
     "badge_hanukkah": {"name": "Значок «Чудо Хануки»", "icon": "🕎", "cur": "gems", "price": 0, "slot": "badge", "event": "hanukkah"},
     # 03.12 (решение владельца, ekonomika.md «ОБРАЗЫ ГЕРОЯ» v2): образ героя look_<k> — за 🥐 (price) ИЛИ сразу за 💎 (gems);
     # легендарные — только за 🥐 (нет "gems") и с условием need: {"streak": дней} / {"done": "exam-A1"}. Не выпадают из сундуков.
-    "look_7":  {"name": "Образ «Спорт»", "icon": "🏃", "cur": "bur", "price": 1200, "gems": 40, "kind": "look", "tier": "rare"},
-    "look_10": {"name": "Образ «Лето»", "icon": "🏖", "cur": "bur", "price": 1200, "gems": 40, "kind": "look", "tier": "rare"},
-    "look_6":  {"name": "Образ «Праздник»", "icon": "🎉", "cur": "bur", "price": 3000, "gems": 100, "kind": "look", "tier": "epic"},
-    "look_8":  {"name": "Образ «Зима»", "icon": "❄️", "cur": "bur", "price": 3000, "gems": 100, "kind": "look", "tier": "epic"},
+    "look_7":  {"name": "Образ «Спорт»", "icon": "🏃", "cur": "bur", "price": 1200, "gems": 100, "kind": "look", "tier": "rare"},
+    "look_10": {"name": "Образ «Лето»", "icon": "🏖", "cur": "bur", "price": 1200, "gems": 100, "kind": "look", "tier": "rare"},
+    "look_6":  {"name": "Образ «Праздник»", "icon": "🎉", "cur": "bur", "price": 3000, "gems": 150, "kind": "look", "tier": "epic"},
+    "look_8":  {"name": "Образ «Зима»", "icon": "❄️", "cur": "bur", "price": 3000, "gems": 150, "kind": "look", "tier": "epic"},
     "look_9":  {"name": "Образ «Ханукальный свитер»", "icon": "🕎", "cur": "bur", "price": 0, "kind": "look", "event": "hanukkah"},
     # ускоритель: 7 дней 🥐 за уроки ×2 (учиться всё равно надо; покупка продлевает срок, не больше 28 дней вперёд)
     "double_bur": {"name": "Двойные бурекасы · 7 дней", "icon": "⚡", "cur": "gems", "price": 60, "kind": "boost"},
