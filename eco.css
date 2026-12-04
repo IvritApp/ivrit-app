@@ -148,3 +148,15 @@ body.theme-dark .sk-c-color_red { color: #ff7a7f !important; }
 .tb-ic { font-weight: 900; font-size: 20px; color: #fff; background: linear-gradient(#9b6bff, #6a3de8); border-radius: 14px; display: flex; align-items: center; justify-content: center; }
 .tb-n { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: #efe8ff; color: #5b2fd6; font-size: 13px; }
 .tb-run small { font-variant-numeric: tabular-nums; }
+/* 04.12: множитель на значке («⚡×3 9:41»); на главной — плотнее, чтобы ряд влез */
+.tb-x { font-weight: 900; }
+#ecoHome .eco-chip.tb { gap: 3px; letter-spacing: -.02em; }
+#ecoHome .eco-chip.tb .tb-x { font-size: 13px; }
+/* 04.12: «Открыть все» и итог */
+.sh-openall { width: 100%; margin: 4px 0 8px; }
+.ec-busy { position: fixed; inset: 0; z-index: 96; display: flex; align-items: center; justify-content: center; background: rgba(10, 20, 35, .45); }
+.ec-busy div { background: var(--bg); color: var(--text); border-radius: 18px; padding: 16px 22px; font-size: 18px; font-weight: 800; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); font-variant-numeric: tabular-nums; }
+.ec-all-rar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0 10px; }
+.ec-all-rar i { font-style: normal; font-size: 13px; font-weight: 800; color: #fff; background: var(--rc); border-radius: 999px; padding: 3px 10px; }
+.ec-all-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; max-height: 38vh; overflow: auto; }
+.ec-all-list div { background: var(--soft); border-radius: 12px; padding: 9px 12px; font-size: 17px; font-weight: 800; }

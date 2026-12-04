@@ -3,7 +3,7 @@
  * window.ChestFX.play({ kind: "chest"|"big"|"daily", steps: ["rare","super",…], reward: {type, amount, item} }) → Promise(reward)
  *   Результат уже решил сервер (/hapi/eco/open); здесь только показ:
  *   каждое касание экрана — сундук подпрыгивает; касаний ВСЕГДА ChestFX.TAPS (5): повышения редкости из steps
- *   («Уровень повышен!») выпадают на случайные касания, последнее касание раскрывает сундук (точки внизу — сколько осталось).
+ *   («Уровень повышен!») выпадают на случайные касания, последнее касание раскрывает сундук (полоска внизу — сколько прошло).
  *   Promise выполняется, когда игрок нажал «Забрать».
  * Ещё: ChestFX.RARITY (имена и цвета), ChestFX.label(reward) → «+35 бурекасов», ChestFX.ORDER.
  * КАРТИНКИ (3D): assets/items/chest_<rarity>_closed|open.webp, cur_bur, cur_gem, rw_hearts, rw_freeze, rw_plus,
@@ -249,7 +249,7 @@
           (v.sub ? '<div class="cx-sub">' + esc(v.sub) + "</div>" : "") + '<div class="cx-rtag"></div></div>' +
       "</div>" +
       '<div class="cx-bird"></div>' +
-      '<div class="cx-foot"><div class="cx-hint">ЖМИ!<small class="cx-left"></small><span class="cx-taps">' + new Array(TAPS + 1).join("<i></i>") + '</span></div><button class="cx-take" type="button" tabindex="-1">ЗАБРАТЬ</button></div>';
+      '<div class="cx-foot"><div class="cx-hint">ЖМИ!<small class="cx-left"></small><span class="cx-taps"><b></b></span></div><button class="cx-take" type="button" tabindex="-1">ЗАБРАТЬ</button></div>';
     D.body.appendChild(ov);
     var q = function (s) { return ov.querySelector(s); };
     var body = q(".cx-body"), stage = q(".cx-stage"), rname = q(".cx-rname"), pips = ov.querySelectorAll(".cx-pip");
@@ -277,9 +277,10 @@
       bird.classList.add("cx-show");
       W.HAnim.mascot(bird, mood, opt);
     }
-    var tapDots = ov.querySelectorAll(".cx-taps i"), leftEl = q(".cx-left");
+    /* 04.12 (тестер: «ромбики редкости и точки касаний путаются»): касания — полоска, а не точки */
+    var tapBar = q(".cx-taps b"), leftEl = q(".cx-left");
     function paintTaps() {
-      for (var j = 0; j < tapDots.length; j++) tapDots[j].classList.toggle("on", j < taps);
+      tapBar.style.width = (taps / TAPS * 100) + "%";
       var rest = TAPS - taps;
       leftEl.textContent = rest === 1 ? "последнее касание!" : "ещё " + rest + " " + plural(rest, "касание", "касания", "касаний");
     }
@@ -352,15 +353,19 @@
       W.requestAnimationFrame(fr);
       later(function () { last = to; num.textContent = "+" + to; }, dur + 400);   /* если вкладка в фоне и кадры стоят */
     }
-    function tap() {
-      if (phase !== "tap" || busy) return;
-      lastTap = Date.now();
+    /* 04.12 (тестер): быстрые касания ребёнка не теряются — пока идёт анимация, касание ждёт в очереди (pend) и срабатывает следом */
+    var pend = 0;
+    function free() { busy = false; if (pend > 0 && phase === "tap") { pend--; tap(true); } }
+    function tap(queued) {
+      if (phase !== "tap") return;
+      if (busy) { if (pend < TAPS - taps) pend++; return; }
+      if (!queued) lastTap = Date.now();
       taps++;
       paintTaps();
-      if (taps >= TAPS) { open(); return; }
+      if (taps >= TAPS) { pend = 0; open(); return; }
       busy = true;
-      if (upAt[taps] && i < steps.length - 1) { upgrade(); later(function () { busy = false; }, RM ? 120 : 380); return; }
-      hit(); later(function () { busy = false; }, RM ? 80 : 160);   /* 04.12 (тестер): быстрые касания ребёнка не теряются */
+      if (upAt[taps] && i < steps.length - 1) { upgrade(); later(free, RM ? 120 : 380); return; }
+      hit(); later(free, RM ? 80 : 160);
     }
     paintTaps();
 

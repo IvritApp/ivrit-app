@@ -435,7 +435,7 @@ body {
 
 /* облачко с репликой */
 .bubble {
-  position: absolute; left: 50%; top: -34px; transform: translate(-50%,6px) scale(.85);
+  position: absolute; left: 50%; top: 15px; transform: translate(-50%,6px) scale(.85);   /* 04.12: было -34px — облачко наезжало на значки 🥐💎 и «БЕТА»; над хохолком есть место */
   background: #ffffff; color: #222; font-size: 15px; font-weight: 600;
   padding: 8px 14px; border-radius: 16px; white-space: nowrap;
   box-shadow: 0 6px 18px rgba(30,60,110,.18); opacity: 0; pointer-events: none;

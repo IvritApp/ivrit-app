@@ -170,6 +170,11 @@
   async function equip(slot, item) { return call("/equip", { slot, item: item || "" }); }
   // открыть сундук: сервер решает → красивый показ
   async function open(chestId) {
+    if (opening) return { error: "busy" };
+    opening = true;
+    try { return await open1(chestId); } finally { opening = false; }
+  }
+  async function open1(chestId) {
     const ch = ((me() || {}).chests || []).find(x => String(x.id) === String(chestId));
     Eco._quiet = true;
     const r = await call("/open", { id: chestId });
@@ -178,11 +183,95 @@
     const kind = r.kind || (ch && ch.kind) || "chest";
     const steps = Array.isArray(r.steps) && r.steps.length ? r.steps : [r.rarity || "rare"];
     if (r.reward && (r.reward.type === "hearts" || r.reward.type === "freeze")) applyPerk(r.reward.type);
-    if (window.ChestFX && typeof ChestFX.play === "function") {
-      try { await ChestFX.play({ kind: kind === "welcome" || kind === "hanukkah" ? "big" : KIND[kind] ? kind : "chest", title: kind === "hanukkah" ? KIND.hanukkah.n : undefined, steps, reward: r.reward }); }
-      catch (e) { await simpleShow(kind, steps, r.reward); }
-    } else await simpleShow(kind, steps, r.reward);
+    await showFx(kind, steps, r.reward);
     return r;
+  }
+  async function showFx(kind, steps, reward, title) {
+    if (window.ChestFX && typeof ChestFX.play === "function") {
+      try { await ChestFX.play({ kind: kind === "welcome" || kind === "hanukkah" ? "big" : KIND[kind] ? kind : "chest", title: title || (kind === "hanukkah" ? KIND.hanukkah.n : undefined), steps, reward }); }
+      catch (e) { await simpleShow(kind, steps, reward); }
+    } else await simpleShow(kind, steps, reward);
+  }
+  // 04.12 (тестер: «13 одинаковых строк — новичку длинно»): открыть все разом.
+  // Сервер открывает по очереди (редкость и награду решает он), самый редкий показываем как обычно (те же касания), потом итог списком.
+  const ORD = Object.keys(RAR);
+  // особые сундуки (ивент, приветственный) — только своим показом, не в пачке
+  const SOLO = { hanukkah: 1, welcome: 1 };
+  const bulkList = () => (((me() || {}).chests) || []).filter(c => !SOLO[c.kind]);
+  let opening = false;                                   // идёт открытие (одно или все) — второе не начинаем
+  async function openAll() {
+    const list = bulkList();
+    if (!list.length || opening) return;
+    opening = true;
+    const got = [];
+    let err = null;
+    // плашка поверх всего: «Открываем… 3/13» — пока идут запросы, ничего не нажать и не уйти
+    const pl = document.createElement("div");
+    pl.className = "ec-busy";
+    pl.innerHTML = `<div>🎁 Открываем… <b>0/${list.length}</b></div>`;
+    document.body.appendChild(pl);
+    try {
+      Eco._quiet = true;
+      for (const c of list) {
+        const r = await call("/open", { id: c.id });
+        if (r.error) {
+          if (r.error === "Сундук не найден") continue;     // уже открыт (другое устройство) — дальше
+          err = r; break;
+        }
+        const steps = Array.isArray(r.steps) && r.steps.length ? r.steps : [r.rarity || "rare"];
+        if (r.reward && (r.reward.type === "hearts" || r.reward.type === "freeze")) { try { applyPerk(r.reward.type); } catch (e) {} }
+        got.push({ kind: r.kind || c.kind || "chest", steps, reward: r.reward, top: ORD.indexOf(steps[steps.length - 1]) });
+        pl.querySelector("b").textContent = `${got.length}/${list.length}`;
+      }
+    } finally { Eco._quiet = false; pl.remove(); }
+    try {
+      if (!got.length) { if (err) { showToast(errText(err)); vibrate("error"); } return; }
+      const shop = document.getElementById("shop");
+      if (!shop || shop.hidden) { toast(`🎁 Открыто сундуков: ${got.length}`); return; }   // успели уйти из магазина — без показа поверх урока
+      const best = got.reduce((a, b) => b.top > a.top ? b : a, got[0]);
+      await showFx(best.kind, best.steps, best.reward, got.length > 1 ? `Лучший из ${got.length}` : undefined);
+      if (got.length > 1) await allSheet(got);
+      if (err) showToast(errText(err));
+    } finally { opening = false; }
+  }
+  // итог «Открыть все»: сколько каких редкостей и что выпало всего
+  function allSheet(got) {
+    return new Promise(res => {
+      const old = document.getElementById("mgNeed"); if (old) old.remove();
+      let b = 0, g = 0, plus = 0, tb = false;
+      const other = {}, rar = {};
+      got.forEach(x => {
+        const rw = x.reward || {}, r = x.steps[x.steps.length - 1];
+        rar[r] = (rar[r] || 0) + 1;
+        if (rw.type === "bur") b += +rw.amount || 0;
+        else if (rw.type === "gems") g += +rw.amount || 0;
+        else if (rw.type === "plus") plus += +rw.amount || 1;
+        else { if (rw.type === "boost") tb = true; const t = rewardText(rw); other[t] = (other[t] || 0) + 1; }
+      });
+      const rows = [];
+      if (b) rows.push(`+${num(b)} 🥐`);
+      if (g) rows.push(`+${num(g)} 💎`);
+      if (plus) rows.push(rewardText({ type: "plus", amount: plus }));
+      // полные сердечки и заморозки не копятся сверх меры — без «× N» (заморозок — не больше 2)
+      Object.keys(other).forEach(t => rows.push(t + (other[t] > 1 && !/сердечки|Заморозка/.test(t) ? ` × ${other[t]}` : other[t] > 1 && /Заморозка/.test(t) ? " (не больше 2)" : "")));
+      const s = document.createElement("div");
+      s.id = "mgNeed";                                   // то же окно, что «Нужно ещё…»: «Назад» Telegram и полный экран уже знают его
+      s.innerHTML = `<div class="mg-sheet ec-all">
+          <div class="mg-need-bird" id="mgNeedBird"></div>
+          <div class="mg-need-h">Открыто сундуков: ${got.length}</div>
+          <div class="ec-all-rar">${ORD.filter(r => rar[r]).map(r => `<i style="--rc:${RAR[r].c}">${RAR[r].n} × ${rar[r]}</i>`).join("")}</div>
+          <div class="ec-all-list">${rows.map(t => `<div>${esc(t)}</div>`).join("")}</div>
+          ${tb ? `<div class="mg-need-sub">⚡ Ускорители лежат в «Сундуках» — включай перед уроком</div>` : ""}
+          <button class="btn blue" id="ecAllOk" data-close>Забрать всё</button></div>`;
+      document.body.appendChild(s);
+      requestAnimationFrame(() => s.classList.add("show"));
+      let done = false;
+      const close = () => { if (done) return; done = true; s.classList.remove("show"); setTimeout(() => { s.remove(); res(); }, 250); };
+      s.onclick = (e) => { if (e.target === s) close(); };
+      s.querySelector("#ecAllOk").onclick = close;
+      if (window.HAnim) { HAnim.mascot(s.querySelector("#mgNeedBird"), "cheer", { size: 80 }); HAnim.confetti({ size: "small" }); }
+      vibrate("success"); playSound("finish");
+    });
   }
   // включить ускоритель на минуты (сервер не даст, если уже работает другой)
   async function boostOn(id) {
@@ -247,7 +336,7 @@
       case "skin": return `✨ Скин: ${it ? it.name : rw.item}`;
       case "hearts": return "❤️ Полные сердечки";
       case "freeze": return "❄️ Заморозка серии";
-      case "plus": return `✨ Hirbis Plus: ${rw.amount || 1} ${rw.amount > 1 && rw.amount < 5 ? "дня" : rw.amount >= 5 ? "дней" : "день"}`;
+      case "plus": { const n = +rw.amount || 1, a = n % 10, b = n % 100; return `✨ Hirbis Plus: ${n} ${a === 1 && b !== 11 ? "день" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "дня" : "дней"}`; }
       case "nick_coupon": return "🎟 Купон «редкий ник»";
       case "boost": return `⚡ Ускоритель ×${rw.mult} · ${rw.mins} мин`;
       default: return "Награда";
@@ -286,13 +375,15 @@
   // 27.11 (тестерша: «БЕТА наплывает на бурекасы»): на главной большие суммы коротко — 12500 → «12,5к», 125000 → «125к»
   const short = (v) => { const n = +v || 0; return n < 10000 ? String(n) : (n < 100000 ? (Math.floor(n / 100) / 10).toString().replace(".", ",") : String(Math.floor(n / 1000))) + "к"; };
   const shown = (el, v) => el.closest("#ecoHome") ? short(v) : v;
+  // 04.12 (тестер: «новичок на главной не видит множитель»): «⚡×3 9:41» везде, на главной — помельче (eco.css .tb-x)
+  const tbChip = () => `<span class="tb-x">⚡×${(((me() || {}).tboost || {}).mult) || 2}</span><b data-tbleft>${mmss(tbLeft())}</b>`;
   function chipsHTML(compact) {
     const n = ((me() || {}).chests || []).length + ((me() || {}).daily_ready ? 1 : 0);
     const f = (v) => compact ? short(v) : v;
     return `<button class="eco-chip" data-eco="bur" aria-label="Бурекасы">🥐 <b data-bur>${f(bur())}</b></button>` +
       `<button class="eco-chip gem" data-eco="gems" aria-label="Хибриллианты">💎 <b data-gems>${f(gems())}</b></button>` +
       `<button class="eco-chip gift" data-eco="chests" aria-label="Сундуки" ${n ? "" : "hidden"}>🎁 <b data-chests>${n}</b></button>` +
-      `<button class="eco-chip tb" data-eco="chests" aria-label="Ускоритель" ${tbLeft() > 0 ? "" : "hidden"}>⚡${compact ? "" : "×" + ((((me() || {}).tboost || {}).mult) || 2)} <b data-tbleft>${mmss(tbLeft())}</b></button>`;
+      `<button class="eco-chip tb" data-eco="chests" aria-label="Ускоритель" ${tbLeft() > 0 ? "" : "hidden"}>${tbChip()}</button>`;
   }
   function paint() {
     const n = ((me() || {}).chests || []).length + ((me() || {}).daily_ready ? 1 : 0);
@@ -301,7 +392,7 @@
     document.querySelectorAll("[data-chests]").forEach(e => { e.textContent = n; const b = e.closest(".eco-chip"); if (b) b.hidden = !n; });
     const tb = (me() || {}).tboost;
     const hb = document.getElementById("ecoHome"); if (hb) hb.classList.toggle("with-tb", tbLeft() > 0);
-    document.querySelectorAll(".eco-chip.tb").forEach(b => { b.hidden = !(tbLeft() > 0); b.innerHTML = `⚡${b.closest("#ecoHome") ? "" : "×" + ((tb || {}).mult || 2)} <b data-tbleft>${mmss(tbLeft())}</b>`; });
+    document.querySelectorAll(".eco-chip.tb").forEach(b => { b.hidden = !(tbLeft() > 0); b.innerHTML = tbChip(); });
     const sd = document.getElementById("goShopDesc");
     if (sd) sd.textContent = n ? `🎁 Сундуков: ${n} — открой!` : "Сундуки, скины, ники";
     const gd = document.getElementById("goGamesDesc");
@@ -380,6 +471,16 @@
   }
   const hm = (ms) => { const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4); return h ? `${h} ч ${String(m).padStart(2, "0")} мин` : `${m} мин`; };
 
+  // одинаковые сундуки (вид + откуда) — одной строкой «Сундук 8 шт. · за часть урока»
+  function queueGroups(list) {
+    const g = {}, out = [];
+    list.forEach(c => {
+      const src = SRC[c.src] || (String(c.src || "").startsWith("a1-") ? "за урок" : "награда"), key = c.kind + "|" + src;
+      if (!g[key]) { g[key] = { kind: c.kind, src, ids: [] }; out.push(g[key]); }
+      g[key].ids.push(c.id);
+    });
+    return out;
+  }
   function tabChests(body) {
     const m = me() || { chests: [] }, cat = catalog().items;
     const ready = m.daily_ready;
@@ -391,10 +492,11 @@
       </div>
       ${tboostHTML()}
       <div class="sh-h">Мои сундуки${m.chests.length ? " · " + m.chests.length : ""}</div>
-      ${m.chests.length ? `<div class="sh-queue">${m.chests.map(c => { const k = KIND[c.kind] || KIND.chest; return `
-        <div class="sh-chest k-${esc(c.kind)}"><div class="sh-ic">${k.ic}</div>
-          <div class="sh-tx"><b>${k.n}</b><small>${esc(SRC[c.src] || (String(c.src || "").startsWith("a1-") ? "за урок" : "награда"))}</small></div>
-          <button class="sh-buy go" data-open="${esc(c.id)}">Открыть</button></div>`; }).join("")}</div>`
+      ${bulkList().length > 1 ? `<button class="btn blue sh-openall" id="shOpenAll">🎁 Открыть все · ${bulkList().length}</button>` : ""}
+      ${m.chests.length ? `<div class="sh-queue">${queueGroups(m.chests).map(x => { const k = KIND[x.kind] || KIND.chest; return `
+        <div class="sh-chest k-${esc(x.kind)}"><div class="sh-ic">${k.ic}</div>
+          <div class="sh-tx"><b>${k.n}${x.ids.length > 1 ? ` <span class="tb-n">${x.ids.length} шт.</span>` : ""}</b><small>${esc(x.src)}</small></div>
+          <button class="sh-buy go" data-open="${esc(x.ids[0])}">Открыть</button></div>`; }).join("")}</div>`
         : `<div class="sh-empty">Пока нет сундуков.<br>Пройди часть урока — получишь 🎁</div>
            <button class="btn blue sh-learn" id="shLearn">🎯 К урокам</button>`}
       <div class="sh-h">Купить</div>
@@ -406,6 +508,8 @@
     const d = body.querySelector("#shDaily");
     if (d) d.onclick = async () => { d.disabled = true; await daily(); renderShop(); };
     body.querySelectorAll("[data-open]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "…"; await open(b.dataset.open); renderShop(); });
+    const oa = body.querySelector("#shOpenAll");
+    if (oa) oa.onclick = async () => { if (oa.disabled) return; oa.disabled = true; oa.textContent = "Открываем…"; await openAll(); renderShop(); };
     const l = body.querySelector("#shLearn"); if (l) l.onclick = () => showPath();
     bindBuy(body); bindTboost(body);
     clearInterval(dailyTimer);
