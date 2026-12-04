@@ -10,7 +10,7 @@
 (function () {
   const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const live = () => !!(window.hirbisSync && hirbisSync.active);
-  const MINIGAME_PRICE = 30;
+  const MINIGAME_PRICE = 35;            // 04.12: цены в 🥐 +20 % (сервер — MINIGAME_COST), в 💎 не менялись
 
   // ---------- СПРАВОЧНИК: редкости, сундуки, товары (имена и вид — здесь, цены — с сервера) ----------
   const RAR = {
@@ -19,11 +19,11 @@
   };
   const KIND = { chest: { n: "Сундук", ic: "🎁" }, big: { n: "Большой сундук", ic: "🧰" }, daily: { n: "Ежедневный сундук", ic: "📦" }, welcome: { n: "Приветственный сундук", ic: "🎉" },
     hanukkah: { n: "Сундук «Ханука»", ic: "🕎" } };
-  const SRC = { lesson: "за урок", level: "за уровень", quest: "за уровень", daily: "ежедневный", shop: "куплен", buy: "куплен", gift: "подарок", admin: "подарок", welcome: "подарок за старт" };
+  const SRC = { part: "за часть урока", lesson: "за урок", level: "за уровень", quest: "за уровень", daily: "ежедневный", shop: "куплен", buy: "куплен", gift: "подарок", admin: "подарок", welcome: "подарок за старт" };
   // Тот же список, что CATALOG в server/players_api.py (id и цены). kind: chest | frame | color | badge | nick_coupon | nick_slot | freeze | hearts
   // Редкий скин = дороже 80 💎 (как на сервере: дешёвые выпадают с «Мифического», дорогие — с «Легендарного»).
   const CAT = [
-    { id: "chest", kind: "chest", name: "Сундук", ic: "🎁", price: { bur: 200 }, gives: "chest" },
+    { id: "chest", kind: "chest", name: "Сундук", ic: "🎁", price: { bur: 250 }, gives: "chest" },
     { id: "big_chest", kind: "chest", name: "Большой сундук", ic: "🧰", price: { gems: 40 }, gives: "big" },
     { id: "frame_green", kind: "frame", name: "Изумрудная", price: { gems: 50 } },
     { id: "frame_blue", kind: "frame", name: "Морская", price: { gems: 80 } },
@@ -44,14 +44,14 @@
     { id: "badge_hanukkah", kind: "badge", name: "Чудо Хануки", ic: "🕎", price: { gems: 0 }, event: "hanukkah" },
     { id: "nick_coupon", kind: "nick_coupon", name: "Купон «редкий ник»", ic: "🏷", price: { gems: 300 } },
     { id: "nick_slot", kind: "nick_slot", name: "Ещё одно место под ник", ic: "➕", price: { gems: 100 } },
-    { id: "freeze", kind: "freeze", name: "Заморозка серии", ic: "❄️", price: { bur: 150 } },
-    { id: "hearts", kind: "hearts", name: "Полные сердечки", ic: "❤️", price: { bur: 300 } },
+    { id: "freeze", kind: "freeze", name: "Заморозка серии", ic: "❄️", price: { bur: 180 } },
+    { id: "hearts", kind: "hearts", name: "Полные сердечки", ic: "❤️", price: { bur: 360 } },
     // 03.12 (ekonomika.md «ОБРАЗЫ ГЕРОЯ» v2): образ героя — за 🥐 (price) или сразу за 💎 (alt); подходит любому герою.
     // Свитер (9) — только награда Хануки. Легендарные (позже) — только за 🥐 и с условием (need с сервера).
-    { id: "look_7", kind: "look", look: 7, name: "Спорт", ic: "🏃", price: { bur: 1200 }, alt: { gems: 100 } },
-    { id: "look_10", kind: "look", look: 10, name: "Лето", ic: "🏖", price: { bur: 1200 }, alt: { gems: 100 } },
-    { id: "look_6", kind: "look", look: 6, name: "Праздник", ic: "🎉", price: { bur: 3000 }, alt: { gems: 150 }, rare: true },
-    { id: "look_8", kind: "look", look: 8, name: "Зима", ic: "❄️", price: { bur: 3000 }, alt: { gems: 150 }, rare: true },
+    { id: "look_7", kind: "look", look: 7, name: "Спорт", ic: "🏃", price: { bur: 1500 }, alt: { gems: 100 } },
+    { id: "look_10", kind: "look", look: 10, name: "Лето", ic: "🏖", price: { bur: 1500 }, alt: { gems: 100 } },
+    { id: "look_6", kind: "look", look: 6, name: "Праздник", ic: "🎉", price: { bur: 3600 }, alt: { gems: 150 }, rare: true },
+    { id: "look_8", kind: "look", look: 8, name: "Зима", ic: "❄️", price: { bur: 3600 }, alt: { gems: 150 }, rare: true },
     { id: "look_9", kind: "look", look: 9, name: "Ханукальный свитер", ic: "🕎", price: { bur: 0 }, event: "hanukkah" },
     // ускоритель: 7 дней 🥐 за учёбу ×2 (срок складывается, не больше 28 дней вперёд)
     { id: "double_bur", kind: "boost", name: "Двойные бурекасы", ic: "⚡", price: { gems: 60 } }
@@ -101,7 +101,10 @@
       nick_coupons: Math.max(0, +m.nick_coupons || 0),
       daily_ready: !!m.daily_ready, catalog: m.catalog || (old && old.catalog) || null, packs: m.packs || (old && old.packs) || null,
       boost_until: Math.max(0, +m.boost_until || 0),
-      exchange: m.exchange && typeof m.exchange === "object" ? { bur: +m.exchange.bur || 1000, gems: +m.exchange.gems || 10, week: +m.exchange.week || 20,
+      // 04.12: ускорители на минуты — лежащие (tboosts) и работающий сейчас (tboost)
+      tboosts: Array.isArray(m.tboosts) ? m.tboosts.filter(x => x && x.id != null && +x.mult > 1 && +x.mins > 0).map(x => ({ id: x.id, mult: +x.mult, mins: +x.mins })) : [],
+      tboost: m.tboost && +m.tboost.until > Date.now() / 1e3 ? { mult: +m.tboost.mult || 2, mins: +m.tboost.mins || 0, until: +m.tboost.until } : null,
+      exchange: m.exchange && typeof m.exchange === "object" ? { bur: +m.exchange.bur || 1200, gems: +m.exchange.gems || 10, week: +m.exchange.week || 20,
         left: Math.max(0, +m.exchange.left || 0), wait: Math.max(0, +m.exchange.wait || 0) } : null,
       cost: (m.minigame_cost && +m.minigame_cost.wheel) || (old && old.cost) || MINIGAME_PRICE, t: Date.now()
     };
@@ -181,6 +184,49 @@
     } else await simpleShow(kind, steps, r.reward);
     return r;
   }
+  // включить ускоритель на минуты (сервер не даст, если уже работает другой)
+  async function boostOn(id) {
+    const r = await call("/boost_on", { id });
+    if (r.error) { showToast(r.error); vibrate("error"); return r; }
+    const t = (me() || {}).tboost;
+    vibrate("success"); playSound("right");
+    toast(t ? `⚡ ×${t.mult} включён на ${t.mins} мин — учись!` : "⚡ Ускоритель включён!");
+    if (window.HAnim) HAnim.confetti({ size: "small" });
+    return r;
+  }
+  // ---------- УСКОРИТЕЛИ НА МИНУТЫ (04.12): блок в магазине + значок с таймером ----------
+  const mmss = (s) => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const tbLeft = () => { const t = (me() || {}).tboost; return t ? t.until - Date.now() / 1e3 : 0; };
+  const dblOn = () => ((me() || {}).boost_until || 0) * 1000 > Date.now();                 // «Двойные бурекасы» на неделю (складываются)
+  // лежащие ускорители — по видам (×2 · 15 мин × 3 шт.)
+  function tbGroups() {
+    const g = {};
+    (((me() || {}).tboosts) || []).forEach(x => { const k = x.mult + "_" + x.mins; (g[k] = g[k] || { mult: x.mult, mins: x.mins, ids: [] }).ids.push(x.id); });
+    return Object.values(g).sort((a, b) => b.mult - a.mult || b.mins - a.mins);
+  }
+  function tboostHTML() {
+    const t = (me() || {}).tboost, run = t && tbLeft() > 0, gr = tbGroups();
+    if (!run && !gr.length) return "";
+    return `<div class="sh-h">⚡ Ускорители</div>
+      ${run ? `<div class="sh-item big sh-on tb-run"><div class="sh-ic">⚡</div><div class="sh-tx"><b>×${t.mult} работает</b><small>Осталось <span data-tbleft>${mmss(tbLeft())}</span> · за учёбу 🥐 ×${t.mult + (dblOn() ? 1 : 0)}</small></div><button class="sh-buy go" data-tbgo>🎯 Учиться</button></div>` : ""}
+      ${gr.map(x => `<div class="sh-item tb-item"><div class="sh-ic tb-ic">×${x.mult}</div>
+        <div class="sh-tx"><b>×${x.mult} · ${x.mins} мин${x.ids.length > 1 ? ` <span class="tb-n">${x.ids.length} шт.</span>` : ""}</b><small>${run ? "Включишь, когда закончится нынешний" : "Включи и сразу начинай урок"}</small></div>
+        ${run ? `<span class="sh-buy poor">⏳</span>` : `<button class="sh-buy go" data-tbon="${esc(x.ids[0])}">Включить</button>`}</div>`).join("")}`;
+  }
+  function bindTboost(body) {
+    body.querySelectorAll("[data-tbon]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "…"; await boostOn(b.dataset.tbon); renderShop(); });
+    body.querySelectorAll("[data-tbgo]").forEach(b => b.onclick = () => showPath());          // «ведём за руку»: время идёт — сразу к урокам
+  }
+  // раз в секунду — таймеры [data-tbleft] и значок на главной; кончился — перерисовать
+  let tbWas = false;
+  setInterval(() => {
+    const left = tbLeft(), on = left > 0;
+    document.querySelectorAll("[data-tbleft]").forEach(e => { e.textContent = mmss(left); });
+    document.querySelectorAll(".eco-chip.tb").forEach(b => { b.hidden = !on; });
+    const hb = document.getElementById("ecoHome"); if (hb) hb.classList.toggle("with-tb", on);
+    if (tbWas && !on) { paint(); const sh = document.getElementById("shop"); if (sh && !sh.hidden) renderShop(); }
+    tbWas = on;
+  }, 1000);
   async function daily() {
     const before = new Set(((me() || {}).chests || []).map(x => String(x.id)));
     Eco._quiet = true;
@@ -203,6 +249,7 @@
       case "freeze": return "❄️ Заморозка серии";
       case "plus": return `✨ Hirbis Plus: ${rw.amount || 1} ${rw.amount > 1 && rw.amount < 5 ? "дня" : rw.amount >= 5 ? "дней" : "день"}`;
       case "nick_coupon": return "🎟 Купон «редкий ник»";
+      case "boost": return `⚡ Ускоритель ×${rw.mult} · ${rw.mins} мин`;
       default: return "Награда";
     }
   }
@@ -212,20 +259,24 @@
       const w = document.createElement("div");
       w.id = "ecoChest";
       document.body.appendChild(w);
-      let i = 0;
+      // 04.12: как в chest.js — касаний всегда TAPS, повышения редкости — на случайных касаниях, последнее открывает
+      const TAPS = Math.max((window.ChestFX && ChestFX.TAPS) || 5, steps.length), upAt = new Set();
+      const pool = Array.from({ length: TAPS - 1 }, (_, j) => j + 1).sort(() => Math.random() - .5);
+      pool.slice(0, steps.length - 1).forEach(n => upAt.add(n));
+      let i = 0, taps = 0;
       const draw = () => {
-        const r = RAR[steps[i]] || RAR.rare, last = i >= steps.length - 1;
+        const r = RAR[steps[i]] || RAR.rare, last = taps >= TAPS, rest = TAPS - taps;
         w.style.setProperty("--rc", r.c);
         w.innerHTML = `<div class="ec-box">
           <div class="ec-ic ec-bump">${(KIND[kind] || KIND.chest).ic}</div>
           <div class="ec-rar">${r.n}</div>
           ${last ? `<div class="ec-rw">${esc(rewardText(reward))}</div><button class="btn blue" id="ecOk">Забрать</button>`
-            : `<div class="ec-tap">Нажми — вдруг лучше? 👆</div>`}</div>`;
+            : `<div class="ec-tap">Нажми ещё ${rest} ${rest === 1 ? "раз" : rest < 5 ? "раза" : "раз"} 👆</div>`}</div>`;
         if (last) { if (window.HAnim) HAnim.confetti({ size: steps.length > 2 ? "big" : "small" }); vibrate("success"); playSound("finish");
           w.querySelector("#ecOk").onclick = (e) => { e.stopPropagation(); w.classList.remove("show"); setTimeout(() => { w.remove(); res(); }, 200); }; }
         else { vibrate("medium"); playSound("combo"); }
       };
-      w.onclick = () => { if (i < steps.length - 1) { i++; draw(); } };
+      w.onclick = () => { if (taps >= TAPS) return; taps++; if (upAt.has(taps) && i < steps.length - 1) i++; draw(); };
       draw();
       requestAnimationFrame(() => w.classList.add("show"));
     });
@@ -240,13 +291,17 @@
     const f = (v) => compact ? short(v) : v;
     return `<button class="eco-chip" data-eco="bur" aria-label="Бурекасы">🥐 <b data-bur>${f(bur())}</b></button>` +
       `<button class="eco-chip gem" data-eco="gems" aria-label="Хибриллианты">💎 <b data-gems>${f(gems())}</b></button>` +
-      `<button class="eco-chip gift" data-eco="chests" aria-label="Сундуки" ${n ? "" : "hidden"}>🎁 <b data-chests>${n}</b></button>`;
+      `<button class="eco-chip gift" data-eco="chests" aria-label="Сундуки" ${n ? "" : "hidden"}>🎁 <b data-chests>${n}</b></button>` +
+      `<button class="eco-chip tb" data-eco="chests" aria-label="Ускоритель" ${tbLeft() > 0 ? "" : "hidden"}>⚡${compact ? "" : "×" + ((((me() || {}).tboost || {}).mult) || 2)} <b data-tbleft>${mmss(tbLeft())}</b></button>`;
   }
   function paint() {
     const n = ((me() || {}).chests || []).length + ((me() || {}).daily_ready ? 1 : 0);
     document.querySelectorAll("[data-bur]").forEach(e => { e.textContent = shown(e, bur()); });
     document.querySelectorAll("[data-gems]").forEach(e => { e.textContent = shown(e, gems()); });
     document.querySelectorAll("[data-chests]").forEach(e => { e.textContent = n; const b = e.closest(".eco-chip"); if (b) b.hidden = !n; });
+    const tb = (me() || {}).tboost;
+    const hb = document.getElementById("ecoHome"); if (hb) hb.classList.toggle("with-tb", tbLeft() > 0);
+    document.querySelectorAll(".eco-chip.tb").forEach(b => { b.hidden = !(tbLeft() > 0); b.innerHTML = `⚡${b.closest("#ecoHome") ? "" : "×" + ((tb || {}).mult || 2)} <b data-tbleft>${mmss(tbLeft())}</b>`; });
     const sd = document.getElementById("goShopDesc");
     if (sd) sd.textContent = n ? `🎁 Сундуков: ${n} — открой!` : "Сундуки, скины, ники";
     const gd = document.getElementById("goGamesDesc");
@@ -334,23 +389,25 @@
         <div class="sh-tx"><b>Ежедневный сундук</b><small>${ready ? "Бесплатно — забирай!" : `Новый через <span id="shDailyLeft">${hm(msToMskMidnight())}</span>`}</small></div>
         ${ready ? `<button class="sh-buy go" id="shDaily">Открыть</button>` : `<span class="sh-wait">⏳</span>`}
       </div>
+      ${tboostHTML()}
       <div class="sh-h">Мои сундуки${m.chests.length ? " · " + m.chests.length : ""}</div>
       ${m.chests.length ? `<div class="sh-queue">${m.chests.map(c => { const k = KIND[c.kind] || KIND.chest; return `
         <div class="sh-chest k-${esc(c.kind)}"><div class="sh-ic">${k.ic}</div>
           <div class="sh-tx"><b>${k.n}</b><small>${esc(SRC[c.src] || (String(c.src || "").startsWith("a1-") ? "за урок" : "награда"))}</small></div>
           <button class="sh-buy go" data-open="${esc(c.id)}">Открыть</button></div>`; }).join("")}</div>`
-        : `<div class="sh-empty">Пока нет сундуков.<br>Пройди урок — получишь 🎁</div>
+        : `<div class="sh-empty">Пока нет сундуков.<br>Пройди часть урока — получишь 🎁</div>
            <button class="btn blue sh-learn" id="shLearn">🎯 К урокам</button>`}
       <div class="sh-h">Купить</div>
       ${cat.filter(x => x.kind === "chest").map(it => `<div class="sh-item"><div class="sh-ic">${it.ic || "🎁"}</div>
         <div class="sh-tx"><b>${esc(it.name)}</b><small>${it.gives === "big" ? "Сразу с «Эпического»" : "С «Редкого» и выше"}</small></div>${buyBtn(it)}</div>`).join("")}
       <div class="sh-note">Редкость растёт при открытии: <span class="sh-rars">${Object.values(RAR).map(r => `<i style="--rc:${r.c}">${r.n}</i>`).join("")}</span></div>
-      <div class="sh-note">Шансы (обычный сундук): Редкий 50% · Сверхредкий 30% · Эпический 14% · Мифический 3,6% · Легендарный 2,4%. Большой сундук: Эпический 70% · Мифический 18% · Легендарный 12%.</div>`;
+      <div class="sh-note">Шансы (обычный сундук): Редкий 50% · Сверхредкий 30% · Эпический 14% · Мифический 3,6% · Легендарный 2,4%. Большой сундук: Эпический 70% · Мифический 18% · Легендарный 12%.</div>
+      <div class="sh-note">🎁 Сундук — за каждую пройденную часть урока. Внутри бывают ⚡ ускорители: ×2 или ×3 🥐 за учёбу на 10–60 минут.</div>`;
     const d = body.querySelector("#shDaily");
     if (d) d.onclick = async () => { d.disabled = true; await daily(); renderShop(); };
     body.querySelectorAll("[data-open]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "…"; await open(b.dataset.open); renderShop(); });
     const l = body.querySelector("#shLearn"); if (l) l.onclick = () => showPath();
-    bindBuy(body);
+    bindBuy(body); bindTboost(body);
     clearInterval(dailyTimer);
     dailyTimer = setInterval(() => {
       const el = document.getElementById("shDailyLeft"); if (!el) return clearInterval(dailyTimer);
@@ -438,17 +495,19 @@
     const dt = (ms) => new Date(ms).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
     const maxed = act && bu + BOOST_DAYS * BOOST_DAY > Date.now() + BOOST_MAX * BOOST_DAY;
     const dn = (n) => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? "день" : a >= 2 && a <= 4 && (b < 12 || b > 14) ? "дня" : "дней"; };
+    const tm = m.tboost && tbLeft() > 0 ? m.tboost : null;
     body.innerHTML = `
+      ${tboostHTML()}${tboostHTML() ? `<div class="sh-h">Купить</div>` : ""}
       ${bo ? `<div class="sh-item big${act ? " sh-on" : ""}"><div class="sh-ic">⚡</div><div class="sh-tx"><b>Двойные бурекасы · 7 дней</b><small>${act ? `Включено до ${dt(bu)} · ` : ""}За учёбу 🥐 в 2 раза больше</small></div>${maxed ? `<span class="sh-buy poor">Максимум</span>` : buyBtn(bo, act ? `+7 дней · ${priceText(bo.price)}` : null)}</div>` : ""}
       ${x ? `<div class="sh-item big"><div class="sh-ic">🔄</div><div class="sh-tx"><b>Обмен ${num(x.bur)} 🥐 → ${x.gems} 💎</b><small>${x.wait ? `Откроется через ${x.wait} ${dn(x.wait)}` : x.left ? `На этой неделе можно ещё ${x.left} 💎` : "На этой неделе уже всё — новая неделя с понедельника"}</small></div>${x.wait ? `<span class="sh-buy poor">🔒</span>` : !x.left ? `<span class="sh-buy poor">✓</span>` : `<button class="sh-buy${bur() >= x.bur ? "" : " poor"}" id="shExch">${num(x.bur)} 🥐</button>`}</div>` : ""}
       ${f ? `<div class="sh-item big"><div class="sh-ic">❄️</div><div class="sh-tx"><b>Заморозка серии</b><small>Пропустишь день — серия не сгорит${fr != null ? ` · есть: ${fr} из ${MAX_FREEZES}` : ""}</small></div>${fr != null && fr >= MAX_FREEZES ? `<span class="sh-buy poor">Максимум</span>` : buyBtn(f)}</div>` : ""}
       ${h ? `<div class="sh-item big"><div class="sh-ic">❤️</div><div class="sh-tx"><b>Полные сердечки</b><small>Сразу ${(window.Hearts && Hearts.MAX) || 10} ❤️${hn != null ? ` · сейчас: ${hn === Infinity ? "∞" : hn}` : ""}</small></div>${hn === Infinity || hn >= ((window.Hearts && Hearts.MAX) || 10) ? `<span class="sh-buy poor">Уже полные</span>` : buyBtn(h)}</div>` : ""}
-      <div class="sh-note">🥐 бурекасы дают за уроки: 1 очко = ${act ? `2 🥐 (ускоритель до ${dt(bu)})` : "1 🥐"}.${x ? "<br>Обратно 💎 в 🥐 не меняются." : ""}</div>`;
-    bindBuy(body);
+      <div class="sh-note">🥐 бурекасы дают за уроки: 1 очко = ${1 + (act ? 1 : 0) + (tm ? tm.mult - 1 : 0)} 🥐${act || tm ? ` (${[act ? `×2 до ${dt(bu)}` : "", tm ? `⚡×${tm.mult} ещё <span data-tbleft>${mmss(tbLeft())}</span>` : ""].filter(Boolean).join(", ")})` : ""}.${act || tm ? "<br>Ускорители складываются: ×2 на неделю + ×3 на минуты = ×4." : ""}${x ? "<br>Обратно 💎 в 🥐 не меняются." : ""}</div>`;
+    bindBuy(body); bindTboost(body);
     const ex = body.querySelector("#shExch");
     if (ex) ex.onclick = async () => {
       if (bur() < x.bur) { needSheet("bur", x.bur - bur()); return; }
-      if (!ex.classList.contains("confirm")) { ex.classList.add("confirm"); ex.textContent = `Поменять на ${x.gems} 💎?`; vibrate("light"); return; }
+      if (!ex.classList.contains("confirm")) { ex.classList.add("confirm"); ex.textContent = `→ ${x.gems} 💎?`; vibrate("light"); return; }
       ex.disabled = true; ex.textContent = "…";
       const r = await call("/exchange", { gems: x.gems });
       if (r.error === "not_enough") { renderShop(); needSheet("bur", +r.need || 1); return; }
@@ -528,8 +587,13 @@
       let s = store.get(K, null);
       // как сервер: уже пройденное сундуков не даёт, но есть один приветственный сундук
       if (!s) s = { spent: 0, bonus: 0, gems: 0, coupons: 0, chests: [{ id: 1, kind: "welcome", src: "welcome", at: Date.now() / 1e3 }], next: 2, items: [], equip: {}, daily: "", seenL: lessonsDone(), seenQ: questsDone() };
-      // сундуки за новые пройденные уроки и уровни (один раз)
-      lessonsDone().forEach(id => { if (!s.seenL.includes(id)) { s.seenL.push(id); s.chests.push({ id: s.next++, kind: "chest", src: "lesson", at: Date.now() / 1e3 }); } });
+      // 04.12, как сервер: сундук за каждую новую часть урока (store "parts"); уже пройденные — без сундуков (s.seenP заводится один раз)
+      const pm = store.get("partsPlayed", null) || store.get("parts", {}) || {}, partKeys = [];   // как сервер: сыгранные части
+      Object.keys(pm).filter(id => /^a1-\d+-\d+$/.test(id)).sort().forEach(id => { for (let k = 1; k <= Math.min(6, +pm[id] || 0); k++) partKeys.push(id + ":" + k); });
+      if (!s.seenP) s.seenP = partKeys.slice();
+      partKeys.forEach(k => { if (!s.seenP.includes(k)) { s.seenP.push(k); s.chests.push({ id: s.next++, kind: "chest", src: "part", at: Date.now() / 1e3 }); } });
+      // сундук «за урок» — только если урок без частей (старый путь)
+      lessonsDone().forEach(id => { if (!s.seenL.includes(id)) { s.seenL.push(id); if (!pm[id] && !(store.get("parts", {}) || {})[id]) s.chests.push({ id: s.next++, kind: "chest", src: "lesson", at: Date.now() / 1e3 }); } });
       // ивент «Ханука», как на сервере (hk_catch_up): свеча 04–11.12 → +50 🥐; все 8 → сундук «Ханука» и значок. Тестировщик — ключ hk_test
       const hk = Object.assign({}, ((store.get("hanukkah", {}) || {}).c) || {}, ((store.get("hk_test", {}) || {}).c) || {});
       s.hkSeen = s.hkSeen || [];
@@ -547,14 +611,19 @@
       ["frame", "color", "badge"].includes(x.kind) ? { slot: x.kind }
         : x.kind === "look" || x.kind === "boost" ? Object.assign({ kind: x.kind }, x.alt ? { gems: x.alt.gems } : {}, x.event ? { event: x.event } : {}, x.rare ? { tier: "epic" } : {})
         : { kind: x.kind === "chest" ? "chest" : /nick/.test(x.kind) ? "nick" : "perk" })]));
-    // обмен 🥐 → 💎, как на сервере: 1000 → 10, ≤20 за неделю (пн–вс МСК), через 7 дней после первого входа
+    // обмен 🥐 → 💎, как на сервере: 1200 → 10, ≤20 за неделю (пн–вс МСК), через 7 дней после первого входа
     const weekMsk = () => { const d = new Date(Date.now() + 3 * 3600e3), m = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5); return m.toISOString().slice(0, 10); };
-    const exch = (s) => { const rest = 7 * 86400 - (Date.now() / 1e3 - (s.created || 0)); return { bur: 1000, gems: 10, week: 20,
+    const exch = (s) => { const rest = 7 * 86400 - (Date.now() / 1e3 - (s.created || 0)); return { bur: 1200, gems: 10, week: 20,
       left: Math.max(0, 20 - (s.exW === weekMsk() ? s.exG || 0 : 0)), wait: rest > 0 ? Math.ceil(rest / 86400) : 0 }; };
     const SRV_PACKS = Object.fromEntries(PACKS.map(p => [p.id, { stars: p.stars, gems: p.gems }]));
     const eco = (s) => ({ bur: burOf(s), gems: s.gems, nick_coupons: s.coupons || 0, daily_ready: s.daily !== mskDay(), chests: s.chests,
       inv: { items: s.items, equip: Object.assign({ frame: "", color: "", badge: "" }, s.equip) }, catalog: SRV_CAT, packs: SRV_PACKS, minigame_cost: { wheel: MINIGAME_PRICE },
-      boost_until: (s.boost || 0) > Date.now() / 1e3 ? s.boost : 0, exchange: exch(s) });
+      boost_until: (s.boost || 0) > Date.now() / 1e3 ? s.boost : 0, exchange: exch(s),
+      tboosts: (s.tb || []).filter(x => !x.until), tboost: tbAct(s) });
+    // ускорители на минуты (мок только хранит и включает; 🥐 сверху считает сервер — проверено тестом eco_test.py)
+    const tbAct = (s) => { const a = (s.tb || []).find(x => x.until > Date.now() / 1e3); return a ? { mult: a.mult, mins: a.mins, until: a.until } : null; };
+    const tb = (s, mult, mins) => { s.tb = s.tb || []; if (s.tb.filter(x => !x.until).length >= 20) { const a = 15 * mult * mins / 10 | 0; s.bonus += a; return { type: "bur", amount: a }; }
+      s.tb.push({ id: s.next++, mult, mins, until: 0 }); return { type: "boost", mult, mins }; };
     const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
     const ORDER = ["rare", "super", "epic", "mythic", "legendary"], UP = { rare: .5, super: .4, epic: .3, mythic: .4 };
@@ -565,10 +634,10 @@
         if (!l.length) { const g = cheap ? 40 : 120; s.gems += g; return { type: "gems", amount: g }; }
         const it = pick(l); s.items.push(it.id); return { type: "skin", item: { id: it.id, name: it.name, icon: it.ic || "", slot: it.kind } };
       };
-      if (rar === "rare") { const a = rnd(20, 40); s.bonus += a; return { type: "bur", amount: a }; }
-      if (rar === "super") { if (Math.random() < .25) return { type: "hearts" }; const a = rnd(60, 100); s.bonus += a; return { type: "bur", amount: a }; }
-      if (rar === "epic") { const k = pick(["gems", "bur", "freeze"]); if (k === "gems") { const a = rnd(5, 10); s.gems += a; return { type: "gems", amount: a }; } if (k === "bur") { s.bonus += 200; return { type: "bur", amount: 200 }; } return { type: "freeze" }; }
-      if (rar === "mythic") { const k = pick(["gems", "skin", "plus"]); if (k === "gems") { s.gems += 25; return { type: "gems", amount: 25 }; } return k === "skin" ? skin(true) : { type: "plus", amount: 1 }; }
+      if (rar === "rare") { if (Math.random() < .25) return tb(s, 2, 15); const a = rnd(20, 40); s.bonus += a; return { type: "bur", amount: a }; }
+      if (rar === "super") { const k = pick(["bur", "bur", "bur", "hearts", "b230", "b310"]); if (k === "hearts") return { type: "hearts" }; if (k === "b230") return tb(s, 2, 30); if (k === "b310") return tb(s, 3, 10); const a = rnd(60, 100); s.bonus += a; return { type: "bur", amount: a }; }
+      if (rar === "epic") { const k = pick(["gems", "bur", "freeze", "b260", "b320"]); if (k === "b260") return tb(s, 2, 60); if (k === "b320") return tb(s, 3, 20); if (k === "gems") { const a = rnd(5, 10); s.gems += a; return { type: "gems", amount: a }; } if (k === "bur") { s.bonus += 200; return { type: "bur", amount: 200 }; } return { type: "freeze" }; }
+      if (rar === "mythic") { const k = pick(["gems", "skin", "plus", "b345"]); if (k === "b345") return tb(s, 3, 45); if (k === "gems") { s.gems += 25; return { type: "gems", amount: 25 }; } return k === "skin" ? skin(true) : { type: "plus", amount: 1 }; }
       const k = pick(["gems", "skin", "coupon", "plus"]);
       if (k === "gems") { s.gems += 100; return { type: "gems", amount: 100 }; }
       if (k === "coupon") { s.coupons = (s.coupons || 0) + 1; return { type: "nick_coupon" }; }
@@ -593,6 +662,14 @@
           let k = START[c.kind] || 0; const steps = [ORDER[k]];
           while (k < 4 && Math.random() < UP[ORDER[k]]) { k++; steps.push(ORDER[k]); }
           return out({ ok: true, kind: c.kind, steps, rarity: ORDER[k], reward: reward(s, ORDER[k]) });
+        }
+        case "/boost_on": {
+          const x = (s.tb || []).find(y => String(y.id) === String(b.id) && !y.until);
+          if (!x) return out({ error: "Ускоритель не найден" });
+          const a = tbAct(s);
+          if (a) return out({ error: `Уже работает ускоритель ×${a.mult} — ещё ${Math.max(1, Math.ceil((a.until - Date.now() / 1e3) / 60))} мин. Потом включишь следующий 🙂` });
+          x.until = Date.now() / 1e3 + x.mins * 60;
+          return out({ ok: true });
         }
         case "/buy": {
           const it = BY_ID[b.item]; if (!it) return out({ error: "Такого товара нет" });
@@ -625,7 +702,7 @@
           if (x.wait) return out({ error: `Обмен откроется через ${x.wait} дн. после начала учёбы 🙂` });
           if (n <= 0 || n % 10) return out({ error: "Меняем по 10 💎" });
           if (n > x.left) return out({ error: `На этой неделе можно ещё ${x.left} 💎. Новая неделя — с понедельника` });
-          const c = n / 10 * 1000;
+          const c = n / 10 * 1200;
           if (burOf(s) < c) return short("bur", c);
           const wk = weekMsk();
           s.exG = (s.exW === wk ? s.exG || 0 : 0) + n; s.exW = wk; s.spent += c; s.gems += n;
@@ -645,11 +722,11 @@
   const origSet = store.set.bind(store);
   store.set = (k, v) => {
     origSet(k, v);
-    if (k === "done" || k === "hanukkah" || k === "hk_test" || /^quest_q-/.test(k) || /^points_/.test(k)) { clearTimeout(rt); rt = setTimeout(refresh, live() ? 5000 : 400); }
+    if (k === "done" || k === "parts" || k === "partsPlayed" || k === "hanukkah" || k === "hk_test" || /^quest_q-/.test(k) || /^points_/.test(k)) { clearTimeout(rt); rt = setTimeout(refresh, live() ? 5000 : 400); }
   };
 
   // ---------- ВСЁ ВМЕСТЕ ----------
-  const Eco = window.Eco = { me, refresh, spend, buy, open, equip, daily, bur, gems, chipsHTML, paint, openShop, needSheet, burWord, skin, catalog, RAR, KIND, PRICE: MINIGAME_PRICE, _quiet: false, mock: Mock,
+  const Eco = window.Eco = { me, refresh, spend, buy, open, equip, daily, boostOn, bur, gems, chipsHTML, paint, openShop, needSheet, burWord, skin, catalog, RAR, KIND, PRICE: MINIGAME_PRICE, _quiet: false, mock: Mock,
     buyBtn, buyTap, hasLook, priceText };   // buyBtn/buyTap/hasLook — для покупки образа в «Выбери героя» (avatar.js)
 
   const card = document.getElementById("go-shop");

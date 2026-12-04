@@ -124,6 +124,10 @@ def db():
             for sh in (0, -1):
                 dk = day_key(sh)
                 c.execute("INSERT OR IGNORE INTO eco_days VALUES (?,?,?)", (wid, dk, min(EARN_DAY_CAP, safe_int(st0.get("points_" + dk, "0")))))
+    # 04.12: ускорители на минуты из сундуков (until = 0 — ещё не включён; paid — сколько 🥐 сверху уже дал)
+    c.execute("""CREATE TABLE IF NOT EXISTS tboosts (id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id INTEGER, mult INTEGER, mins INTEGER,
+        got REAL, until REAL DEFAULT 0, paid INTEGER DEFAULT 0)""")
+    c.execute("CREATE INDEX IF NOT EXISTS tboosts_user ON tboosts (tg_id, until)")
     c.execute("CREATE TABLE IF NOT EXISTS inventory (tg_id INTEGER, item TEXT, at REAL, PRIMARY KEY (tg_id, item))")
     c.execute("CREATE TABLE IF NOT EXISTS equip (tg_id INTEGER PRIMARY KEY, frame TEXT DEFAULT '', color TEXT DEFAULT '', badge TEXT DEFAULT '')")
     c.execute("CREATE TABLE IF NOT EXISTS ledger (id INTEGER PRIMARY KEY AUTOINCREMENT, tg_id INTEGER, at REAL, cur TEXT, delta INTEGER, why TEXT)")
@@ -607,17 +611,18 @@ def create_invoice_link(price, payload, title=None, desc=None):
 # ---------- ЭКОНОМИКА (21.11): 🥐 бурекасы, 💎 хибриллианты, сундуки, магазин — claude-docs/ekonomika.md ----------
 EARN_DAY_CAP = 1500                  # больше 1500 🥐 за день из очков не засчитываем (защита от накрутки)
 CHEST_QUEUE_MAX = 30
-MINIGAME_COST = {"wheel": 30}
+# 04.12 (владелец): цены в 🥐 подняты ≈ на 20 % (сундуков стало больше + ускорители), цены в 💎 НЕ менялись
+MINIGAME_COST = {"wheel": 35}
 RARITIES = ["rare", "super", "epic", "mythic", "legendary"]
 UPGRADE = {"rare": 0.5, "super": 0.4, "epic": 0.3, "mythic": 0.4}      # шанс подняться на ступень выше → 50/30/14/3.6/2.4 %
 CHEST_START = {"chest": "rare", "daily": "rare", "big": "epic", "welcome": "epic", "hanukkah": "epic"}
 GEM_PACKS = {"g100": {"stars": 50, "gems": 100}, "g350": {"stars": 150, "gems": 350}, "g1000": {"stars": 400, "gems": 1000}}
 # каталог магазина: slot — куда «надевается» скин; cur — валюта; drop — может выпасть из сундука
 CATALOG = {
-    "chest":       {"name": "Сундук", "icon": "🎁", "cur": "bur", "price": 200, "kind": "chest"},
+    "chest":       {"name": "Сундук", "icon": "🎁", "cur": "bur", "price": 250, "kind": "chest"},
     "big_chest":   {"name": "Большой сундук", "icon": "🎁", "cur": "gems", "price": 40, "kind": "chest"},
-    "freeze":      {"name": "Заморозка серии", "icon": "❄️", "cur": "bur", "price": 150, "kind": "perk"},
-    "hearts":      {"name": "Полные сердечки", "icon": "❤️", "cur": "bur", "price": 300, "kind": "perk"},
+    "freeze":      {"name": "Заморозка серии", "icon": "❄️", "cur": "bur", "price": 180, "kind": "perk"},
+    "hearts":      {"name": "Полные сердечки", "icon": "❤️", "cur": "bur", "price": 360, "kind": "perk"},
     "nick_coupon": {"name": "Купон: редкий ник (3–4 знака)", "icon": "🏷", "cur": "gems", "price": 300, "kind": "nick"},
     "nick_slot":   {"name": "Ещё одно место под ник", "icon": "➕", "cur": "gems", "price": 100, "kind": "nick"},
     "frame_green":   {"name": "Изумрудная рамка", "icon": "🟢", "cur": "gems", "price": 50, "slot": "frame"},
@@ -639,18 +644,25 @@ CATALOG = {
     "badge_hanukkah": {"name": "Значок «Чудо Хануки»", "icon": "🕎", "cur": "gems", "price": 0, "slot": "badge", "event": "hanukkah"},
     # 03.12 (решение владельца, ekonomika.md «ОБРАЗЫ ГЕРОЯ» v2): образ героя look_<k> — за 🥐 (price) ИЛИ сразу за 💎 (gems);
     # легендарные — только за 🥐 (нет "gems") и с условием need: {"streak": дней} / {"done": "exam-A1"}. Не выпадают из сундуков.
-    "look_7":  {"name": "Образ «Спорт»", "icon": "🏃", "cur": "bur", "price": 1200, "gems": 100, "kind": "look", "tier": "rare"},
-    "look_10": {"name": "Образ «Лето»", "icon": "🏖", "cur": "bur", "price": 1200, "gems": 100, "kind": "look", "tier": "rare"},
-    "look_6":  {"name": "Образ «Праздник»", "icon": "🎉", "cur": "bur", "price": 3000, "gems": 150, "kind": "look", "tier": "epic"},
-    "look_8":  {"name": "Образ «Зима»", "icon": "❄️", "cur": "bur", "price": 3000, "gems": 150, "kind": "look", "tier": "epic"},
+    "look_7":  {"name": "Образ «Спорт»", "icon": "🏃", "cur": "bur", "price": 1500, "gems": 100, "kind": "look", "tier": "rare"},
+    "look_10": {"name": "Образ «Лето»", "icon": "🏖", "cur": "bur", "price": 1500, "gems": 100, "kind": "look", "tier": "rare"},
+    "look_6":  {"name": "Образ «Праздник»", "icon": "🎉", "cur": "bur", "price": 3600, "gems": 150, "kind": "look", "tier": "epic"},
+    "look_8":  {"name": "Образ «Зима»", "icon": "❄️", "cur": "bur", "price": 3600, "gems": 150, "kind": "look", "tier": "epic"},
     "look_9":  {"name": "Образ «Ханукальный свитер»", "icon": "🕎", "cur": "bur", "price": 0, "kind": "look", "event": "hanukkah"},
     # ускоритель: 7 дней 🥐 за уроки ×2 (учиться всё равно надо; покупка продлевает срок, не больше 28 дней вперёд)
     "double_bur": {"name": "Двойные бурекасы · 7 дней", "icon": "⚡", "cur": "gems", "price": 60, "kind": "boost"},
 }
 SKINS = [k for k, v in CATALOG.items() if v.get("slot") and not v.get("event")]
 BOOST_DAYS, BOOST_MAX_DAYS = 7, 28
-# обмен 🥐 → 💎 (только в эту сторону, вывода нет): 1000 🥐 = 10 💎, не больше 20 💎 за неделю (пн–вс МСК), через 7 дней после регистрации
-EXCH_BUR, EXCH_GEMS, EXCH_WEEK, EXCH_MIN_DAYS = 1000, 10, 20, 7
+# обмен 🥐 → 💎 (только в эту сторону, вывода нет): 1200 🥐 = 10 💎 (до 04.12 — 1000), не больше 20 💎 за неделю (пн–вс МСК), через 7 дней после регистрации
+EXCH_BUR, EXCH_GEMS, EXCH_WEEK, EXCH_MIN_DAYS = 1200, 10, 20, 7
+# УСКОРИТЕЛИ НА МИНУТЫ (04.12, владелец): выпадают из сундуков (×2 · 15 мин, ×3 · 10 мин …), лежат в таблице tboosts,
+# игрок включает сам (/hapi/eco/boost_on), одновременно работает один. Пока работает — 🥐 за новые очки ещё (mult − 1) раз
+# (вместе с «Двойными бурекасами» за неделю — складываются: ×2 неделя + ×3 = ×4). Очки приходят с телефона с задержкой,
+# поэтому ускоритель засчитывает ещё TBOOST_GRACE секунд после конца. Против «копил очки без сети, а потом включил ×3»:
+# один ускоритель даёт не больше (mult − 1) × mins × TBOOST_RATE 🥐 сверху (колонка paid). 100 очков/мин — с запасом:
+# часть урока ≈ 2–3 мин ≈ 100–230 очков (быстрый игрок с огнём — до ~80/мин), честный игрок в потолок не упрётся.
+TBOOST_GRACE, TBOOST_RATE, TBOOST_MAX_STORED = 120, 100, 20
 
 
 def week_msk():
@@ -739,9 +751,15 @@ SHORT_NICK = 5                       # ники короче 5 знаков — 
 #  • сундук за урок — только за настоящие уроки главы A1 (a1-<уровень 1–10>-<урок 1–7>), каждый урок — один раз (eco_done);
 #  • большой сундук за уровень — максимум 10 квестов;
 #  • в день не больше LESSON_CHESTS_DAY сундуков за уроки и LEVEL_CHESTS_DAY за уровни (остальные придут на следующий день).
+#  • 04.12 (владелец: «сундуки чаще»): сундук за КАЖДУЮ впервые пройденную часть урока (прогресс "parts" = {урок: частей},
+#    ключ eco_done "part:<урок>:<k>", k ≤ 6), не больше PART_CHESTS_DAY в сутки. Сундук «за урок» теперь только для урока,
+#    у которого частей в прогрессе нет (старые клиенты) — иначе было бы два сундука за одно и то же.
+#    Уже пройденные до 04.12 части сундуков задним числом не дают (метка "mig:parts").
 LESSON_RE = re.compile(r"^a1-(10|[1-9])-[1-7]$")
 LESSON_CHESTS_DAY = 12
 LEVEL_CHESTS_DAY = 3
+PART_CHESTS_DAY = 20
+PARTS_MAX = 6
 
 
 def safe_int(v, d=0):
@@ -798,7 +816,7 @@ def eco_row(c, uid, r=None):
         dk = day_key(sh)
         c.execute("INSERT OR REPLACE INTO eco_days VALUES (?,?,?)", (uid, dk, min(EARN_DAY_CAP, safe_int(st.get("points_" + dk, "0")))))
     lessons, quests = eco_progress(st)
-    for key in ["lesson:" + x for x in lessons] + ["quest:" + x for x in quests]:
+    for key in ["lesson:" + x for x in lessons] + ["quest:" + x for x in quests] + eco_parts(st) + ["mig:parts"]:
         c.execute("INSERT OR IGNORE INTO eco_done VALUES (?,?)", (uid, key))
     c.execute("INSERT INTO chests (tg_id, kind, src, at) VALUES (?,?,?,?)", (uid, "welcome", "welcome", time.time()))
     return c.execute("SELECT * FROM wallets WHERE tg_id=?", (uid,)).fetchone()
@@ -813,6 +831,29 @@ def eco_progress(st):
     lessons = sorted({x for x in done if isinstance(x, str) and LESSON_RE.match(x)})
     quests = sorted(k[len("quest_"):] for k in st if k.startswith("quest_q-") and len(k) < 40 and safe_int(st[k], 1))[:10]
     return lessons, quests
+
+
+def eco_parts_map(st):
+    """Сколько частей урока сыграно → только настоящие уроки A1, частей 1…PARTS_MAX.
+    Новый клиент пишет "partsPlayed" (только реально сыгранные части); "parts" бывает больше — пропуск «Уже знаю»
+    засчитывает все части урока, и сундуки за них давать нельзя (критик 04.12). Старый клиент — по "parts"."""
+    try:
+        pm = json.loads(st.get("partsPlayed") or st.get("parts", "{}")) or {}
+    except Exception:
+        pm = {}
+    if not isinstance(pm, dict):
+        return {}
+    out = {}
+    for k, v in list(pm.items())[:200]:
+        n = min(PARTS_MAX, max(0, safe_int(v)))
+        if isinstance(k, str) and LESSON_RE.match(k) and n:
+            out[k] = n
+    return out
+
+
+def eco_parts(st):
+    """Ключи eco_done за пройденные части: part:<урок>:<k>, по порядку уроков и частей."""
+    return [f"part:{les}:{k}" for les, n in sorted(eco_parts_map(st).items()) for k in range(1, n + 1)]
 
 
 def eco_add(c, uid, cur, delta, why):
@@ -845,10 +886,34 @@ def eco_catch_up(c, uid, r):
             bu = c.execute("SELECT boost_until FROM wallets WHERE tg_id=?", (uid,)).fetchone()
             if bu and (bu[0] or 0) > time.time():               # «Двойные бурекасы»: столько же ещё раз
                 eco_add(c, uid, "bur", pts - got, "boost")
+            # ускоритель на минуты: и «вчера по МСК» тоже — телефон пишет очки по своей дате (Израиль, Калининград);
+            # от накрутки защищают время (grace) и потолок paid
+            tb = tboost_active(c, uid, TBOOST_GRACE)
+            if tb:
+                room = (tb["mult"] - 1) * tb["mins"] * TBOOST_RATE - tb["paid"]
+                extra = max(0, min((pts - got) * (tb["mult"] - 1), room))
+                if extra:
+                    eco_add(c, uid, "bur", extra, f"tboost:x{tb['mult']}")
+                    c.execute("UPDATE tboosts SET paid=paid+? WHERE id=?", (extra, tb["id"]))
             c.execute("INSERT OR REPLACE INTO eco_days VALUES (?,?,?)", (uid, dk, pts))
     lessons, quests = eco_progress(st)
+    parts_map = eco_parts_map(st)
+    if not c.execute("SELECT 1 FROM eco_done WHERE tg_id=? AND key='mig:parts'", (uid,)).fetchone():
+        # первый раз после 04.12: уже пройденные части засчитаны без сундуков (иначе всем старым игрокам — гора сундуков)
+        for key in eco_parts(st) + ["mig:parts"]:
+            c.execute("INSERT OR IGNORE INTO eco_done VALUES (?,?)", (uid, key))
+    # урок, пройденный по частям, сундук «за урок» уже не даёт (сундуки были за его части)
+    try:
+        raw_parts = json.loads(st.get("parts", "{}")) or {}
+    except Exception:
+        raw_parts = {}
+    for x in lessons:
+        if x in parts_map or (isinstance(raw_parts, dict) and x in raw_parts):
+            c.execute("INSERT OR IGNORE INTO eco_done VALUES (?,?)", (uid, "lesson:" + x))
     since = time.time() - 86400
-    for kind, src, keys, cap in (("chest", "lesson", ["lesson:" + x for x in lessons], LESSON_CHESTS_DAY),
+    done_keys = {x[0] for x in c.execute("SELECT key FROM eco_done WHERE tg_id=?", (uid,)).fetchall()}   # один запрос, а не на каждый ключ
+    for kind, src, keys, cap in (("chest", "part", eco_parts(st), PART_CHESTS_DAY),
+                                 ("chest", "lesson", ["lesson:" + x for x in lessons], LESSON_CHESTS_DAY),
                                  ("big", "level", ["quest:" + x for x in quests], LEVEL_CHESTS_DAY)):
         left = cap - c.execute("SELECT COUNT(*) FROM chests WHERE tg_id=? AND src=? AND at>?", (uid, src, since)).fetchone()[0]
         if src == "level" and c.execute("SELECT COUNT(*) FROM eco_done WHERE tg_id=? AND key LIKE 'quest:%'", (uid,)).fetchone()[0] >= 10:
@@ -856,13 +921,20 @@ def eco_catch_up(c, uid, r):
         for key in keys:
             if left <= 0:
                 break
-            if c.execute("SELECT 1 FROM eco_done WHERE tg_id=? AND key=?", (uid, key)).fetchone():
+            if key in done_keys:
                 continue
             if not eco_chest_add(c, uid, kind, src):           # очередь сундуков полна — урок засчитаем позже
                 break
             c.execute("INSERT INTO eco_done VALUES (?,?)", (uid, key))
+            done_keys.add(key)
             left -= 1
     hk_catch_up(c, uid, st)
+
+
+def tboost_active(c, uid, grace=0):
+    """Работающий сейчас ускоритель на минуты (с запасом grace секунд после конца) или None."""
+    return c.execute("SELECT * FROM tboosts WHERE tg_id=? AND until>? ORDER BY until DESC LIMIT 1",
+                     (uid, time.time() - grace)).fetchone()
 
 
 def eco_reset(c, uid):
@@ -884,8 +956,13 @@ def eco_me(c, uid):
     items = [x[0] for x in c.execute("SELECT item FROM inventory WHERE tg_id=? ORDER BY at", (uid,)).fetchall()]
     left, wait = exch_left(c, uid, w)
     bu = w["boost_until"] or 0
+    now = time.time()
+    c.execute("DELETE FROM tboosts WHERE tg_id=? AND until>0 AND until<?", (uid, now - 7 * 86400))   # старые отработавшие
+    tbs = [dict(x) for x in c.execute("SELECT id, mult, mins FROM tboosts WHERE tg_id=? AND until=0 ORDER BY mult, mins, id", (uid,)).fetchall()]
+    ta = tboost_active(c, uid)
     return {"bur": w["bur"], "gems": w["gems"], "nick_coupons": w["nick_coupons"], "daily_ready": w["daily"] != msk_day(),
-            "boost_until": bu if bu > time.time() else 0,
+            "boost_until": bu if bu > now else 0,
+            "tboosts": tbs, "tboost": {"mult": ta["mult"], "mins": ta["mins"], "until": ta["until"]} if ta else None,
             "exchange": {"bur": EXCH_BUR, "gems": EXCH_GEMS, "week": EXCH_WEEK, "left": left, "wait": wait},
             "chests": [dict(x) for x in chests], "inv": {"items": items, "equip": {"frame": eq["frame"] if eq else "",
             "color": eq["color"] if eq else "", "badge": eq["badge"] if eq else ""}},
@@ -901,14 +978,18 @@ def eco_reward(c, uid, rarity):
             return {"type": "gems", "amount": 40 if cheap else 120}
         k = random.choice(pool)
         return {"type": "skin", "item": {"id": k, "name": CATALOG[k]["name"], "icon": CATALOG[k]["icon"], "slot": CATALOG[k]["slot"]}}
-    if rarity == "rare":
-        return {"type": "bur", "amount": random.randint(20, 40)}
+    def tb(mult, mins):                       # ускоритель на минуты; если их уже много лежит — бурекасы вместо
+        n = c.execute("SELECT COUNT(*) FROM tboosts WHERE tg_id=? AND until=0", (uid,)).fetchone()[0]
+        return {"type": "boost", "mult": mult, "mins": mins} if n < TBOOST_MAX_STORED else {"type": "bur", "amount": 15 * mult * mins // 10}
+    if rarity == "rare":                      # 04.12: из каждого сундука может выпасть ускоритель (из редкого — 1 из 4)
+        return random.choice([{"type": "bur", "amount": random.randint(20, 40)}] * 3 + [tb(2, 15)])
     if rarity == "super":
-        return random.choice([{"type": "bur", "amount": random.randint(60, 100)}] * 3 + [{"type": "hearts"}])
+        return random.choice([{"type": "bur", "amount": random.randint(60, 100)}] * 3 + [{"type": "hearts"}, tb(2, 30), tb(3, 10)])
     if rarity == "epic":
-        return random.choice([{"type": "gems", "amount": random.randint(5, 10)}, {"type": "bur", "amount": 200}, {"type": "freeze"}])
+        return random.choice([{"type": "gems", "amount": random.randint(5, 10)}, {"type": "bur", "amount": 200}, {"type": "freeze"},
+                              tb(2, 60), tb(3, 20)])
     if rarity == "mythic":
-        return random.choice([{"type": "gems", "amount": 25}, skin(True), {"type": "plus", "amount": 1}])
+        return random.choice([{"type": "gems", "amount": 25}, skin(True), {"type": "plus", "amount": 1}, tb(3, 45)])
     return random.choice([{"type": "gems", "amount": 100}, skin(False), {"type": "nick_coupon"}, {"type": "plus", "amount": 3}])
 
 
@@ -925,6 +1006,8 @@ def eco_give(c, uid, rw, why):
         grant_plus(c, uid, rw["amount"])
     elif t == "nick_coupon":
         c.execute("UPDATE wallets SET nick_coupons=nick_coupons+1 WHERE tg_id=?", (uid,))
+    elif t == "boost":
+        c.execute("INSERT INTO tboosts (tg_id, mult, mins, got) VALUES (?,?,?,?)", (uid, int(rw["mult"]), int(rw["mins"]), time.time()))
 
 
 def short_nick_ok(c, uid, h, is_admin):
@@ -1286,6 +1369,16 @@ class Handler(BaseHTTPRequestHandler):
                 eco_give(c, uid, rw, f"chest:{ch['kind']}:{steps[-1]}")
                 c.execute("UPDATE chests SET opened=?, rarity=?, reward=? WHERE id=?", (now, steps[-1], json.dumps(rw, ensure_ascii=False), ch["id"]))
                 return 200, me(ok=True, kind=ch["kind"], steps=steps, rarity=steps[-1], reward=rw, eco=eco_me(c, uid))
+            if route == "/hapi/eco/boost_on":                         # включить ускоритель на минуты (очки до этого уже засчитаны выше)
+                b = c.execute("SELECT * FROM tboosts WHERE id=? AND tg_id=? AND until=0", (safe_int(p.get("id"), 0), uid)).fetchone()
+                if not b:
+                    return 200, me(error="Ускоритель не найден", eco=eco_me(c, uid))
+                act = tboost_active(c, uid)
+                if act:
+                    return 200, me(error=f"Уже работает ускоритель ×{act['mult']} — ещё {max(1, int((act['until'] - now + 59) // 60))} мин. Потом включишь следующий 🙂",
+                                   eco=eco_me(c, uid))
+                c.execute("UPDATE tboosts SET until=? WHERE id=?", (now + b["mins"] * 60, b["id"]))
+                return 200, me(ok=True, eco=eco_me(c, uid))
             if route == "/hapi/eco/buy":
                 key = str(p.get("item") or "")
                 it = CATALOG.get(key)
@@ -1762,7 +1855,7 @@ class Handler(BaseHTTPRequestHandler):
             c.execute("INSERT INTO plus VALUES (?, ?)", (uid, best))
         c.execute("UPDATE OR IGNORE promo_uses SET tg_id=? WHERE tg_id=?", (uid, old_id))
         # валюта, сундуки и вещи — тоже (у нового пустого аккаунта их стираем)
-        for tb in ("wallets", "equip", "inventory", "chests", "eco_done", "eco_days"):
+        for tb in ("wallets", "equip", "inventory", "chests", "eco_done", "eco_days", "tboosts"):
             c.execute(f"DELETE FROM {tb} WHERE tg_id=?", (uid,))
             c.execute(f"UPDATE {tb} SET tg_id=? WHERE tg_id=?", (uid, old_id))
         c.execute("UPDATE ledger SET tg_id=? WHERE tg_id=?", (uid, old_id))

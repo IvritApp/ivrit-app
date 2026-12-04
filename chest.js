@@ -2,8 +2,8 @@
  *
  * window.ChestFX.play({ kind: "chest"|"big"|"daily", steps: ["rare","super",…], reward: {type, amount, item} }) → Promise(reward)
  *   Результат уже решил сервер (/hapi/eco/open); здесь только показ:
- *   каждое касание экрана — сундук подпрыгивает; если в steps есть следующая ступень — редкость растёт
- *   («Уровень повышен!»), иначе через 1–2 касания сундук раскрывается и показывает награду.
+ *   каждое касание экрана — сундук подпрыгивает; касаний ВСЕГДА ChestFX.TAPS (5): повышения редкости из steps
+ *   («Уровень повышен!») выпадают на случайные касания, последнее касание раскрывает сундук (точки внизу — сколько осталось).
  *   Promise выполняется, когда игрок нажал «Забрать».
  * Ещё: ChestFX.RARITY (имена и цвета), ChestFX.label(reward) → «+35 бурекасов», ChestFX.ORDER.
  * КАРТИНКИ (3D): assets/items/chest_<rarity>_closed|open.webp, cur_bur, cur_gem, rw_hearts, rw_freeze, rw_plus,
@@ -64,6 +64,8 @@
       case "hearts":return { icon: "❤️", title: "Полные сердечки", sub: "Все ❤️ снова полные" };
       case "freeze":return { icon: "❄️", title: "Заморозка серии", sub: "Серия не сгорит, если пропустишь день" };
       case "nick_coupon": return { icon: "🎟️", title: "Купон: редкий ник", sub: "Выбери себе особый ник" };
+      case "boost": return { icon: "⚡", title: "Ускоритель ×" + (Math.round(+rw.mult) || 2),
+        sub: (Math.round(+rw.mins) || 15) + " минут 🥐 за учёбу ×" + (Math.round(+rw.mult) || 2) + ". Включи перед уроком: Магазин → Сундуки" };
       default:      return { icon: "🎁", title: "Награда", sub: "" };
     }
   }
@@ -216,7 +218,16 @@
     if (active) active.finish();
     var IMG = !!pics.closed;
     var kind = KIND[o.kind] ? o.kind : "chest", reward = o.reward || {}, v = view(reward);
-    var RM = reduced(), timers = [], i = 0, topTaps = 0, need = Math.random() < .5 ? 1 : 2, busy = false, phase = "tap", lastTap = 0;
+    var RM = reduced(), timers = [], i = 0, busy = false, phase = "tap", lastTap = 0;
+    /* 04.12 (владелец): касаний ВСЕГДА одинаково — TAPS, даже если редкость уже не изменится.
+       Повышения редкости (steps.length − 1) падают на случайные касания 1…TAPS−1, последнее касание раскрывает сундук. */
+    var ups = steps.length - 1, TAPS = Math.max(W.ChestFX && W.ChestFX.TAPS || 5, ups + 1), taps = 0, upAt = {};
+    (function () {
+      var pool = [];
+      for (var j = 1; j < TAPS; j++) pool.push(j);
+      for (var k = pool.length - 1; k > 0; k--) { var r = Math.floor(Math.random() * (k + 1)), t = pool[k]; pool[k] = pool[r]; pool[r] = t; }
+      pool.slice(0, ups).forEach(function (n) { upAt[n] = true; });
+    })();
     function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
 
     var ov = el("div", "cx-ov" + (RM ? " cx-rm" : ""));
@@ -238,7 +249,7 @@
           (v.sub ? '<div class="cx-sub">' + esc(v.sub) + "</div>" : "") + '<div class="cx-rtag"></div></div>' +
       "</div>" +
       '<div class="cx-bird"></div>' +
-      '<div class="cx-foot"><div class="cx-hint">ЖМИ!<small>касайся экрана</small></div><button class="cx-take" type="button" tabindex="-1">ЗАБРАТЬ</button></div>';
+      '<div class="cx-foot"><div class="cx-hint">ЖМИ!<small class="cx-left"></small><span class="cx-taps">' + new Array(TAPS + 1).join("<i></i>") + '</span></div><button class="cx-take" type="button" tabindex="-1">ЗАБРАТЬ</button></div>';
     D.body.appendChild(ov);
     var q = function (s) { return ov.querySelector(s); };
     var body = q(".cx-body"), stage = q(".cx-stage"), rname = q(".cx-rname"), pips = ov.querySelectorAll(".cx-pip");
@@ -266,8 +277,14 @@
       bird.classList.add("cx-show");
       W.HAnim.mascot(bird, mood, opt);
     }
+    var tapDots = ov.querySelectorAll(".cx-taps i"), leftEl = q(".cx-left");
+    function paintTaps() {
+      for (var j = 0; j < tapDots.length; j++) tapDots[j].classList.toggle("on", j < taps);
+      var rest = TAPS - taps;
+      leftEl.textContent = rest === 1 ? "последнее касание!" : "ещё " + rest + " " + plural(rest, "касание", "касания", "касаний");
+    }
     function hit() {
-      body.style.setProperty("--amp", 1 + i * .25 + topTaps * .35);
+      body.style.setProperty("--amp", 1 + i * .25 + taps * .18);
       restart(body, "cx-hit");
       sparks(stage, 6, { colors: cols(), dist: 110, size: 4 });
       vib("light");
@@ -338,11 +355,14 @@
     function tap() {
       if (phase !== "tap" || busy) return;
       lastTap = Date.now();
-      if (i < steps.length - 1) { busy = true; upgrade(); later(function () { busy = false; }, RM ? 150 : 620); return; }
-      topTaps++;
-      if (topTaps >= need) open();
-      else { busy = true; hit(); later(function () { busy = false; }, RM ? 120 : 380); }
+      taps++;
+      paintTaps();
+      if (taps >= TAPS) { open(); return; }
+      busy = true;
+      if (upAt[taps] && i < steps.length - 1) { upgrade(); later(function () { busy = false; }, RM ? 120 : 380); return; }
+      hit(); later(function () { busy = false; }, RM ? 80 : 160);   /* 04.12 (тестер): быстрые касания ребёнка не теряются */
     }
+    paintTaps();
 
     /* сундук «просится»: покачивается, если долго не трогают */
     (function idle() {
@@ -384,6 +404,7 @@
 
   W.ChestFX = {
     play: play, label: label, preload: preload, RARITY: RARITY, ORDER: ORDER, KIND: KIND,
+    TAPS: 5,             /* 04.12: сколько касаний до раскрытия — всегда, даже если редкость уже не растёт */
     base: "",            /* 22.11: 3D-картинки выключены (владелец: «слишком нейросетевые»); включить — "assets/items/" */
     src: function (name) { return W.ChestFX.base + name + ".webp"; }   /* можно подменить (тесты) */
   };

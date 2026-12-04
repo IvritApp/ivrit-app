@@ -2,7 +2,7 @@
 // МИНИ-ИГРЫ: раздел с играми (#minigames).
 // Платят 🥐 БУРЕКАСАМИ (eco.js, window.Eco; валюта живёт на сервере). Трата НЕ уменьшает очки дня и рейтинг.
 // window.Wallet — обёртка над Eco (старое имя, чтобы ничего не сломалось): balance(), spend(n) → Promise<bool>, need(n).
-// Игры: «Вордл · слово дня» (wordle.js, бесплатно раз в день, даёт очки) и «Буквы по кругу» (wordwheel.js, 30 🥐).
+// Игры: «Вордл · слово дня» (wordle.js, бесплатно раз в день, даёт очки) и «Буквы по кругу» (wordwheel.js, 35 🥐).
 // =====================================================
 (function () {
   const view = () => document.getElementById("minigames");
@@ -49,7 +49,7 @@
     show();
     mgView = "menu";
     const wdDone = typeof window.wordleTodayDone === "function" && wordleTodayDone();
-    const price = window.WHEEL_PRICE || 30;
+    const price = window.WHEEL_PRICE || 35;
     const going = window.wheelInProgress && wheelInProgress();
     view().innerHTML = `
       <div class="mg-top"><button class="mg-back" id="mgBack" aria-label="Назад">‹</button><div class="mg-title">Мини-игры</div><span></span></div>

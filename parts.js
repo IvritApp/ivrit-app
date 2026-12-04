@@ -273,6 +273,9 @@
     const id = lessonData.id, k = lessonData.part, total = lessonData.partsTotal;
     const before = partsDoneOf(id, total);
     if (k + 1 > before) setPartsDone(id, k + 1);
+    // 04.12: сколько частей урока РЕАЛЬНО сыграно (сундук — за каждую; пропуск «Уже знаю» сундуков не даёт — сервер eco_parts_map)
+    const pp = store.get("partsPlayed", {}) || {};
+    if (!(pp[id] >= k + 1)) { pp[id] = k + 1; store.set("partsPlayed", pp); }
     // 23.11 (отзыв тестера): после знакомства (части 1–2) все новые слова урока отмечены «Запомнил» — остальные части не нужны
     if (k >= 1 && window.WordMarks) {
       const fresh = lessonData.words.slice(0, lessonData.newCount || lessonData.words.length);

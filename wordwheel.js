@@ -13,7 +13,7 @@
 // Прогресс: store "wheel" = { round: {...текущий раунд}, seen: [основы, свежие первыми] } — основы чередуются.
 // =====================================================
 (function () {
-  const PRICE = 30, MAX_W = 8, MAX_H = 7, MAX_WORDS = 6;
+  const PRICE = 35, MAX_W = 8, MAX_H = 7, MAX_WORDS = 6;
   window.WHEEL_PRICE = PRICE;
   const FINAL = { "ך": "כ", "ם": "מ", "ן": "נ", "ף": "פ", "ץ": "צ" };
   const TO_FINAL = { "כ": "ך", "מ": "ם", "נ": "ן", "פ": "ף", "צ": "ץ" };

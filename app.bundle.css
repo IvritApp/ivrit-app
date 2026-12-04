@@ -3268,7 +3268,9 @@ background: repeating-conic-gradient(rgba(255, 214, 90, .55) 0 10deg, rgba(255, 
 #ecoHome .eco-chip { padding: 0 10px; gap: 3px; white-space: nowrap; flex: none; }
 #home .beta-chip { top: 50px; }
 @media (max-width: 340px) { #ecoHome .eco-chip { padding: 0 7px; font-size: 14px; } }
-.eco-bar-in { justify-content: center; margin: 10px 0 4px; }
+#ecoHome.with-tb { gap: 4px; }
+#ecoHome.with-tb .eco-chip { padding: 0 7px; font-size: 14px; gap: 2px; }
+.eco-bar-in { justify-content: center; margin: 10px 0 4px; flex-wrap: wrap; row-gap: 6px; }
 .eco-chip { display: inline-flex; align-items: center; gap: 4px; height: 38px; padding: 0 12px; border-radius: 999px; border: none; background: var(--soft);
 color: var(--text); font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, .08); font-variant-numeric: tabular-nums; }
 .eco-chip:active { transform: translateY(2px); box-shadow: none; }
@@ -3374,6 +3376,11 @@ box-shadow: 0 0 0 4px var(--rc), 0 0 40px var(--rc); transition: box-shadow .3s;
 .sh-buy.alt.poor { background: var(--bg); color: var(--hint); box-shadow: inset 0 0 0 2px var(--soft); }
 .sk-need { font-size: 11px; line-height: 1.25; color: var(--hint); text-align: center; }
 .sh-item.sh-on { box-shadow: inset 0 0 0 2px #f2b630; }
+.eco-chip.tb { background: #7c4dff; color: #fff; font-variant-numeric: tabular-nums; }
+.eco-chip.tb b { color: #fff; }
+.tb-ic { font-weight: 900; font-size: 20px; color: #fff; background: linear-gradient(#9b6bff, #6a3de8); border-radius: 14px; display: flex; align-items: center; justify-content: center; }
+.tb-n { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: #efe8ff; color: #5b2fd6; font-size: 13px; }
+.tb-run small { font-variant-numeric: tabular-nums; }
 /* ===== chest.css ===== */
 .cx-ov{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9500;overflow:hidden;
 display:flex;flex-direction:column;align-items:center;justify-content:space-between;
@@ -3499,6 +3506,9 @@ background:var(--c2);color:var(--c3);box-shadow:0 0 12px var(--glow)}
 animation:cxHint 1.1s ease-in-out infinite}
 .cx-hint small{display:block;font-size:13px;font-weight:700;letter-spacing:0;color:rgba(255,255,255,.55);margin-top:2px}
 @keyframes cxHint{50%{transform:scale(1.1)}}
+.cx-taps{display:flex;justify-content:center;gap:7px;margin-top:7px}
+.cx-taps i{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.22);box-shadow:inset 0 0 0 2px rgba(255,255,255,.35);transition:background .15s ease,transform .15s ease}
+.cx-taps i.on{background:var(--glow);box-shadow:0 0 8px var(--glow);transform:scale(1.15)}
 .cx-take{position:absolute;left:0;right:0;top:8px;margin:0 auto;width:100%;max-width:340px;padding:16px;border:0;border-radius:16px;font:inherit;font-size:19px;font-weight:900;letter-spacing:.04em;
 color:#2a1c00;background:#ffd24a;box-shadow:0 5px 0 #b8860b;cursor:pointer;opacity:0;transform:translateY(20px);
 transition:opacity .3s ease,transform .3s ease;pointer-events:none}
