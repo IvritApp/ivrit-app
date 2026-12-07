@@ -7,7 +7,6 @@
 //  Работает через сервер (sync.js → api). Без Telegram — показываем подсказку.
 // =====================================================
 (function () {
-  const API = "https://89-23-99-107.sslip.io/hapi";
   const tgApp = window.Telegram && window.Telegram.WebApp;
   const initData = tgApp && tgApp.initData;
   const sec = document.getElementById("friends");
@@ -16,9 +15,16 @@
   let incomingCount = 0;
 
   async function api(path, body) {
-    const r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(Object.assign({ initData }, body || {})) });
+    await HHost.ready();                                     // адрес сервера выбирает sync.js (основной или запасной)
+    const ctl = typeof AbortController === "function" ? new AbortController() : null;
+    const tm = ctl ? setTimeout(() => ctl.abort(), 15000) : 0;   // как в sync.js: не висеть, если сервер молчит
+    let r, text;
+    try {
+      r = await fetch(HHost.url() + path, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(Object.assign({ initData }, body || {})), signal: ctl ? ctl.signal : undefined });
+      text = await r.text();
+    } catch (e) { HHost.fail(); throw e; } finally { clearTimeout(tm); }
     if (!r.ok) throw new Error("http " + r.status);
-    return r.json();
+    return JSON.parse(text);
   }
 
   // Чужой герой: берём только простые значения (защита), остальное — по умолчанию

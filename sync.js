@@ -7,11 +7,27 @@
 //  Работает только внутри Telegram (там есть подпись initData). В обычном браузере — всё по-старому, на телефоне.
 // =====================================================
 (function () {
-  const API = "https://89-23-99-107.sslip.io/hapi";
+  // 07.12: два адреса ОДНОГО сервера. Основной — свой домен; старый sslip.io (у мобильных операторов часто не открывается) — запасной.
+  // При запуске проверяем оба (пустой GET) и берём основной, если он отвечает. Сам запрос НИКОГДА не повторяем на втором адресе:
+  // он мог дойти, и покупка или сообщение прошли бы дважды. После сбоя связи проверяем адреса заново — для следующих запросов.
+  const HOSTS = ["https://api.hirbis.ru/hapi", "https://89-23-99-107.sslip.io/hapi"];
+  let apiUrl = HOSTS[0], hostReady = Promise.resolve(), pickAt = 0;
+  const ping = (u) => new Promise(res => {
+    const t = setTimeout(() => res(false), 4000);
+    fetch(u + "/", { cache: "no-store" }).then(r => { clearTimeout(t); res(r.ok); }, () => { clearTimeout(t); res(false); });
+  });
+  function pickHost() {
+    pickAt = Date.now();
+    const main = ping(HOSTS[0]), spare = ping(HOSTS[1]);
+    hostReady = main.then(ok => ok ? HOSTS[0] : spare.then(ok2 => ok2 ? HOSTS[1] : apiUrl)).then(u => { apiUrl = u; });
+  }
+  const hostFail = () => { if (Date.now() - pickAt > 10000) pickHost(); };
+  window.HHost = { url: () => apiUrl, ready: () => hostReady, fail: hostFail };   // friends.js берёт адрес отсюда
   const NOSYNC = ["testmode", "combo", "nolisten_until", "nospeak_until", "sync_ver", "sync_hash", "sync_ok", "sync_me", "sync_want", "adminmode", "allru", "autoplay", "plus", "eco", "eco_mock", "rig_on", "rig2", "lessonSave", "adm_list", "hk_test"];
   const P = "hirbis_";
   const tgApp = window.Telegram && window.Telegram.WebApp;
   const initData = tgApp && tgApp.initData;
+  if (initData) pickHost();
   let me = lsGet("sync_me", null);       // { handle, admin, tg_id }
   let busy = false, again = false, timer = null, online = null, ecoT = null;
 
@@ -36,19 +52,21 @@
   const admSess = () => { const a = lsGet("adminmode", null); return a && a.t && a.until * 1000 > Date.now() ? a.t : null; };
   async function api(path, body, keepalive) {
     const extra = path.startsWith("/admin/") ? { session: admSess() } : {};
+    if (!keepalive) await hostReady;                         // приложение сворачивают — ждать нельзя, шлём сразу
     // 22.11: не ждать сервер дольше 15 с (иначе кнопки «Отправляю…» висят минутами, если VPS недоступен)
     const ctl = typeof AbortController === "function" && !keepalive ? new AbortController() : null;
     const tm = ctl ? setTimeout(() => ctl.abort(), 15000) : 0;
-    let r;
+    let r, text;
     try {
-      r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "text/plain" }, keepalive: !!keepalive,
+      r = await fetch(apiUrl + path, { method: "POST", headers: { "Content-Type": "text/plain" }, keepalive: !!keepalive,
         body: JSON.stringify(Object.assign({ initData }, extra, body)), signal: ctl ? ctl.signal : undefined });
-    } finally { clearTimeout(tm); }
+      text = await r.text();                                 // 07.12: и тело ответа — под тем же таймаутом (связь могла замереть посередине)
+    } catch (e) { hostFail(); throw e; } finally { clearTimeout(tm); }
     if (!r.ok) {                                           // покажем настоящую причину (например, «нет прав»), а не «нет связи»
-      let msg = "http " + r.status; try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {}
+      let msg = "http " + r.status; try { const j = JSON.parse(text); if (j && j.error) msg = j.error; } catch (e) {}
       const er = new Error(msg); er.server = true; throw er;
     }
-    const res = await r.json();
+    const res = JSON.parse(text);
     if (res && res.error === "need_pin") {                  // сессия кончилась — просим пароль заново
       lsSet("adminmode", null); lsSet("adm_list", null);     // кэш списка игроков — только пока админ вошёл
       const sh = document.getElementById("syAdminSheet"); if (sh) sh.classList.remove("show");

@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612042220"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612072228"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -14287,11 +14287,24 @@ if (cur) setTimeout(() => cur.scrollIntoView({ behavior: "smooth", block: "cente
 /* ===== sync.js ===== */
 try {
 (function () {
-const API = "https://89-23-99-107.sslip.io/hapi";
+const HOSTS = ["https://api.hirbis.ru/hapi", "https://89-23-99-107.sslip.io/hapi"];
+let apiUrl = HOSTS[0], hostReady = Promise.resolve(), pickAt = 0;
+const ping = (u) => new Promise(res => {
+const t = setTimeout(() => res(false), 4000);
+fetch(u + "/", { cache: "no-store" }).then(r => { clearTimeout(t); res(r.ok); }, () => { clearTimeout(t); res(false); });
+});
+function pickHost() {
+pickAt = Date.now();
+const main = ping(HOSTS[0]), spare = ping(HOSTS[1]);
+hostReady = main.then(ok => ok ? HOSTS[0] : spare.then(ok2 => ok2 ? HOSTS[1] : apiUrl)).then(u => { apiUrl = u; });
+}
+const hostFail = () => { if (Date.now() - pickAt > 10000) pickHost(); };
+window.HHost = { url: () => apiUrl, ready: () => hostReady, fail: hostFail };
 const NOSYNC = ["testmode", "combo", "nolisten_until", "nospeak_until", "sync_ver", "sync_hash", "sync_ok", "sync_me", "sync_want", "adminmode", "allru", "autoplay", "plus", "eco", "eco_mock", "rig_on", "rig2", "lessonSave", "adm_list", "hk_test"];
 const P = "hirbis_";
 const tgApp = window.Telegram && window.Telegram.WebApp;
 const initData = tgApp && tgApp.initData;
+if (initData) pickHost();
 let me = lsGet("sync_me", null);
 let busy = false, again = false, timer = null, online = null, ecoT = null;
 function lsGet(k, d) { try { const v = localStorage.getItem(P + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
@@ -14311,18 +14324,20 @@ lsSet("sync_ver", ver); lsSet("sync_hash", hash(snapshot()));
 const admSess = () => { const a = lsGet("adminmode", null); return a && a.t && a.until * 1000 > Date.now() ? a.t : null; };
 async function api(path, body, keepalive) {
 const extra = path.startsWith("/admin/") ? { session: admSess() } : {};
+if (!keepalive) await hostReady;
 const ctl = typeof AbortController === "function" && !keepalive ? new AbortController() : null;
 const tm = ctl ? setTimeout(() => ctl.abort(), 15000) : 0;
-let r;
+let r, text;
 try {
-r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "text/plain" }, keepalive: !!keepalive,
+r = await fetch(apiUrl + path, { method: "POST", headers: { "Content-Type": "text/plain" }, keepalive: !!keepalive,
 body: JSON.stringify(Object.assign({ initData }, extra, body)), signal: ctl ? ctl.signal : undefined });
-} finally { clearTimeout(tm); }
+text = await r.text();
+} catch (e) { hostFail(); throw e; } finally { clearTimeout(tm); }
 if (!r.ok) {
-let msg = "http " + r.status; try { const j = await r.json(); if (j && j.error) msg = j.error; } catch (e) {}
+let msg = "http " + r.status; try { const j = JSON.parse(text); if (j && j.error) msg = j.error; } catch (e) {}
 const er = new Error(msg); er.server = true; throw er;
 }
-const res = await r.json();
+const res = JSON.parse(text);
 if (res && res.error === "need_pin") {
 lsSet("adminmode", null); lsSet("adm_list", null);
 const sh = document.getElementById("syAdminSheet"); if (sh) sh.classList.remove("show");
@@ -14919,7 +14934,6 @@ else setTimeout(() => { if (typeof profile !== "undefined" && profile && !lsGet(
 /* ===== friends.js ===== */
 try {
 (function () {
-const API = "https://89-23-99-107.sslip.io/hapi";
 const tgApp = window.Telegram && window.Telegram.WebApp;
 const initData = tgApp && tgApp.initData;
 const sec = document.getElementById("friends");
@@ -14927,9 +14941,16 @@ const bar = document.getElementById("tabbar");
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 let incomingCount = 0;
 async function api(path, body) {
-const r = await fetch(API + path, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(Object.assign({ initData }, body || {})) });
+await HHost.ready();
+const ctl = typeof AbortController === "function" ? new AbortController() : null;
+const tm = ctl ? setTimeout(() => ctl.abort(), 15000) : 0;
+let r, text;
+try {
+r = await fetch(HHost.url() + path, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(Object.assign({ initData }, body || {})), signal: ctl ? ctl.signal : undefined });
+text = await r.text();
+} catch (e) { HHost.fail(); throw e; } finally { clearTimeout(tm); }
 if (!r.ok) throw new Error("http " + r.status);
-return r.json();
+return JSON.parse(text);
 }
 function head(cfg, gender, size, sk) {
 const g = gender === "f" ? "f" : "m";
