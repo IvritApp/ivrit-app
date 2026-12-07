@@ -212,7 +212,9 @@
     const text = `Hirbis · Вордл на иврите #${G.day + 1} — ${G.won ? G.rows.length : "X"}/${TRIES}${G.hint ? " 💡" : ""}\n${grid}`;
     const link = "https://t.me/HIRBIS_APP_Bot";
     if (tg && tg.openTelegramLink) { tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`); return; }
-    if (navigator.clipboard) navigator.clipboard.writeText(text + "\n" + link).then(() => showToast("Скопировано — вставь другу 📋")).catch(() => {});
+    const fail = () => showToast("Не получилось скопировать — сделай снимок экрана 📸");
+    if (navigator.clipboard) navigator.clipboard.writeText(text + "\n" + link).then(() => showToast("Скопировано — вставь другу 📋")).catch(fail);
+    else fail();
   }
 
   function help() {

@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612072228"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612072237"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -12106,7 +12106,9 @@ const grid = G.rows.map(r => [...r.s].reverse().map(x => ["⬜", "🟨", "🟩"]
 const text = `Hirbis · Вордл на иврите #${G.day + 1} — ${G.won ? G.rows.length : "X"}/${TRIES}${G.hint ? " 💡" : ""}\n${grid}`;
 const link = "https://t.me/HIRBIS_APP_Bot";
 if (tg && tg.openTelegramLink) { tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`); return; }
-if (navigator.clipboard) navigator.clipboard.writeText(text + "\n" + link).then(() => showToast("Скопировано — вставь другу 📋")).catch(() => {});
+const fail = () => showToast("Не получилось скопировать — сделай снимок экрана 📸");
+if (navigator.clipboard) navigator.clipboard.writeText(text + "\n" + link).then(() => showToast("Скопировано — вставь другу 📋")).catch(fail);
+else fail();
 }
 function help() {
 const old = document.getElementById("wdHow"); if (old) old.remove();
