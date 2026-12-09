@@ -46,16 +46,29 @@
     let fresh = Array.from({ length: n }, (_, i) => i);
     let old = Array.from({ length: data.words.length - n }, (_, i) => n + i);
     // 22.11: «уже знаю» — не гоняем (если осталось хотя бы 3 слова); «повторить» — первыми, и слова прошлых уроков с 🔁 — всегда
+    // 09.12 (мама-тестер: «запомненные опять даёт»): «Запомнил» не гоняем, даже если незнакомых осталось 1–2 (было — только при ≥3);
+    // не хватает — добираем словами-повторениями урока (после newCount); всё «Запомнил» — тогда уж все
     const fk = fresh.filter(i => !isKnown(data.words[i]));
-    if (fk.length >= 3) fresh = fk;
+    const oldAll = old;
     old = old.filter(i => !isKnown(data.words[i]));
+    if (fk.length + old.length >= 3) fresh = fk;
+    // незнакомых меньше 3 — одно слово гонялось бы 5 раз подряд (критик 09.12): добираем «Запомнил» до 3 разных слов
+    else if (fk.length + old.length) { const kn = fresh.filter(i => !fk.includes(i)).concat(oldAll.filter(i => !old.includes(i)));
+      fresh = fk.concat(shuf(kn).slice(0, 3 - fk.length - old.length)); }
     const oldRep = old.filter(i => isRepeat(data.words[i]));
     const rep = (list) => { const s = shuf(list); return s.filter(i => isRepeat(data.words[i])).concat(s.filter(i => !isRepeat(data.words[i]))); };
     // каждая часть начинает с других слов; с 3-й части иногда попадаются слова прошлых уроков
     let bag = [];
     const nextWord = (avoid) => {
-      // 23.11: слова-повторения из самого урока (после newCount) — с первой собранной части (было — только с 6-й)
-      if (!bag.length) bag = rep(fresh).concat(oldRep.length ? shuf(oldRep).slice(0, 3) : old.length ? shuf(old).slice(0, 2) : []);
+      // 09.12: «Повторить» из прошлых уроков — ПЕРВЫМИ (в конце мешка до них не доходило: в части 3–5 слотов на слова);
+      // мало новых незнакомых — добираем остальными словами-повторениями урока
+      if (!bag.length) {
+        let tail = [];
+        if (fresh.length < 3) tail = shuf(old.filter(i => !oldRep.includes(i)));      // мало новых — все остальные слова-повторения урока
+        else if (!oldRep.length) tail = shuf(old).slice(0, 2);                       // как раньше: пара слов-повторений урока
+        bag = shuf(oldRep).slice(0, 3).concat(rep(fresh), tail);
+      }
+      if (!bag.length) bag = shuf(Array.from({ length: n }, (_, i) => i));
       let i = bag.findIndex(x => x !== avoid);
       if (i < 0) i = 0;
       return bag.splice(i, 1)[0];
@@ -107,8 +120,10 @@
   // Часть 1 — первая половина новых слов (карточка + задание), часть 2 — вторая половина + «собери фразу»,
   // часть 3 — задания из файла урока, части 4…N — собираются (buildExercises), всё сложнее.
   window.startLessonPart = function (id, k) {
-    if (starting && Date.now() - starting < 4000) return;
-    starting = Date.now();
+    // 09.12 (критик): сборка может идти дольше 4 с (медленная сеть) — замок держим до запуска (не дольше 12 с), а через 1,2 с говорим «Готовим урок»
+    if (starting && Date.now() - starting < 12000) return;
+    const my = starting = Date.now();
+    setTimeout(() => { if (starting === my && typeof showToast === "function") showToast("Готовим урок… ⏳"); }, 1200);
     // 01.12: урок собирается до 1,5 с (фразы прошлых уроков) — если игрок за это время ушёл на другой экран, урок не открываем
     const onScreen = () => { const s = [...document.querySelectorAll("body > section")].find(x => !x.hidden); return s ? s.id : ""; };
     const from = onScreen();
@@ -128,16 +143,33 @@
       // 23.11 (отзыв тестера): в части 3 (задания из файла) тоже не гоняем слова «Запомнил» — если останется хоть 2 задания со словами
       if (k === 2) {
         const keep = data.exercises.filter(e => e.word == null || !isKnown(data.words[e.word]));
-        if (keep.filter(e => e.word != null).length >= 2) data.exercises = keep;   // 03.12 (мама-тестер: «отмечаю „запомнила“, а он всё равно даёт») — было ≥4
+        // 03.12 — было ≥4; 09.12 (мама: «отмечаю „запомнила“, а он всё равно даёт») — хватит и 2 любых заданий (фразы тоже)
+        if (keep.length >= 2) data.exercises = keep;
       }
-      // слова «🔁 Повторить» из прошлых уроков переезжают сюда: до 3 штук, по заданию на каждое (вперемешку)
+      // слова «🔁 Повторить» из прошлых уроков переезжают сюда: до 4 штук, по заданию на каждое (вперемешку)
       if (window.WordMarks && WordMarks.repeatFor) {
-        WordMarks.repeatFor(data.words, 3).forEach((v, j) => {
-          data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _rep: true, _from: v.from });
+        const addRep = (wi, j) => {
           // в знакомстве (части 1–2) пара «карточка → задание» не рвётся: ставим перед «найди пары» в конце
           const mp = data.exercises.findIndex(e => e.type === "match_pairs");
           const at = k <= 1 ? (mp >= 0 ? mp : data.exercises.length) : Math.min(data.exercises.length, 1 + j * 3);
-          data.exercises.splice(at, 0, { type: j % 2 ? "listen" : "choose_translation", word: data.words.length - 1 });
+          data.exercises.splice(at, 0, { type: j % 2 ? "listen" : "choose_translation", word: wi });
+        };
+        // 09.12 (мама: «не запомнила в прошлом уроке — а повторять не даёшь»): слово «Повторить» могло быть в этом уроке
+        // «старым» (после newCount) — repeatFor его пропускал, а задания с ним в части не было. Теперь даём задание и на него.
+        const used = new Set(data.exercises.filter(e => e.word != null).map(e => e.word));
+        // критик 09.12: _rep — ВСЕМ словам «Повторить» урока (иначе слово, которое уже есть в заданиях, не уходило из повтора само)
+        // (только «старые» слова урока — после newCount; свои новые слова учитывает finishBox → hit())
+        data.words.forEach((w, i) => { if (i >= n && isRepeat(w)) w._rep = true; });
+        // не раздувать часть (владелец 01.12: «долго мусолит»): повторений в знакомстве ≤2, дальше ≤3
+        const cap = k <= 1 ? 2 : 3;
+        let j = 0;
+        for (let i = n; i < data.words.length && j < 2; i++) {
+          if (!isRepeat(data.words[i]) || used.has(i)) continue;
+          addRep(i, j++); used.add(i);
+        }
+        WordMarks.repeatFor(data.words, cap - j).forEach(v => {
+          data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _rep: true, _from: v.from });
+          addRep(data.words.length - 1, j++);
         });
       }
       data.part = k; data.partsTotal = total;
@@ -158,10 +190,12 @@
         if (k === 0) showTip(id, () => startLesson(data)); else startLesson(data);
       };
       // сеть медленная — каждую добавку ждём не дольше 1,5 с
-      const cut = (p) => Promise.race([p, new Promise(res => setTimeout(() => res([]), 1500))]).catch(() => []);
+      // 09.12: 1,5 → 2,5 с — на мобильном интернете фразы прошлых уроков часто не успевали (и их было 0)
+      const cut = (p) => Promise.race([p, new Promise(res => setTimeout(() => res([]), 2500))]).catch(() => []);
       const extras = [];
       // 23.11: с 4-й части — 2 слова из ПРОШЛЫХ пройденных уроков (чтобы старое не забывалось)
-      if (k >= 3) extras.push(cut(oldLessonWords(id, 2, data.words)).then(list => {
+      // 09.12: 2 → 1 слово (место отдали фразам из выученных слов — часть не длиннее)
+      if (k >= 3) extras.push(cut(oldLessonWords(id, 1, data.words)).then(list => {
         list.forEach((v, j) => {
           data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true, _from: v._from });
           data.exercises.splice(Math.min(data.exercises.length, 2 + j * 4), 0, { type: j % 2 ? "choose_hebrew" : "listen", word: data.words.length - 1 });
@@ -170,7 +204,8 @@
       // 01.12 (владелец): слова «Запомнил» отдельно больше не спрашиваем, но они ЖИВУТ В ПРЕДЛОЖЕНИЯХ —
       // с 3-й части 1–2 «Собери фразу» из пройденных уроков, где есть запомненное слово
       // 03.12 (мама-тестер: «больше коротких предложений из выученных слов»): часть 1–2 — 1 фраза, часть 3 — 2, дальше — 3
-      extras.push(cut(knownPhrases(id, k <= 1 ? 1 : k === 2 ? 2 : 3, data.phrases)).then(list => {
+      // 09.12 (мама: «конечно, там мало»): часть 1–2 — 2 фразы, дальше — 3
+      extras.push(cut(knownPhrases(id, k <= 1 ? 2 : 3, data.phrases)).then(list => {
         data.phrases = data.phrases || [];
         list.forEach((p, j) => {
           data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true, _from: p._from });
@@ -204,11 +239,13 @@
   // Слово в фразе ищем без огласовок, в том числе с приставкой (וְ, הַ, בְּ, לְ, מִ, שֶׁ, כְּ); сочетание из нескольких слов — целиком.
   function knownPhrases(cur, n, curPhrases) {
     const marks = store.get("wordMarks", {});
-    const known = Object.keys(marks).filter(k => marks[k] === "k");
-    const one = new Set(known.filter(k => !k.includes(" "))), many = known.filter(k => k.includes(" "));
     const clean = (he) => strip(g(he || "")).replace(/[?!.,״"׳']/g, "").replace(/\s+/g, " ").trim();
-    const hasKnown = (he) => { const s = clean(he);
-      return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); };
+    const keysOf = (ok) => Object.keys(marks).filter(k => ok(marks[k])).map(clean).filter(Boolean);
+    const matcher = (keys) => { const one = new Set(keys.filter(k => !k.includes(" "))), many = keys.filter(k => k.includes(" "));
+      return (he) => { const s = clean(he);
+        return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); }; };
+    const hasKnown = matcher(keysOf(v => v === "k"));
+    const hasRep = matcher(keysOf(v => v && v.m === "r"));           // 09.12: фразы со словами «Повторить» — первыми
     const here = new Set((curPhrases || []).map(p => clean(p.he)));
     // 03.12 (мама-тестер: «в магазине — мебель, не в тему»): сначала уроки ЭТОГО уровня, потом прошлого, остальное — в конце
     const lv = (x) => +(String(x).split("-")[1] || 0), L = lv(cur);
@@ -217,13 +254,15 @@
     if (!ids.length) return Promise.resolve([]);
     const short = (p) => clean(p.he).split(" ").length <= 5;          // короткие предложения — запоминаются лучше
     return Promise.all(ids.map(x => getLesson(x).catch(() => null))).then(ls => {
-      const out = [];
-      // 1-й проход: фраза со словом «Запомнил»; 2-й (03.12, мама: «коротких предложений мало») — любая короткая фраза пройденного урока
-      for (const pass of [1, 2]) for (let i = 0; i < ls.length; i++) {
+      const out = [], per = {};
+      // 0-й проход (09.12): фраза со словом «Повторить»; 1-й: со словом «Запомнил»; 2-й (03.12, мама: «коротких предложений мало») —
+      // любая короткая фраза пройденного урока этого или прошлого уровня. С одного урока — не больше 2 фраз (было 1).
+      const test = [hasRep, hasKnown, () => true];
+      for (const pass of [0, 1, 2]) for (const round of [0, 1]) for (let i = 0; i < ls.length; i++) {
         const l = ls[i];
-        if (!l || out.length >= n || (pass === 2 && near(ids[i]) === 2)) continue;
-        const p = shuf(l.phrases || []).find(p => p && p.he && short(p) && !here.has(clean(p.he)) && (pass === 2 || hasKnown(p.he)));
-        if (p) { out.push(Object.assign({}, p, { _from: g(l.title || "") })); here.add(clean(p.he)); }
+        if (!l || out.length >= n || (per[i] || 0) > round || (pass === 2 && near(ids[i]) === 2)) continue;
+        const p = shuf(l.phrases || []).find(p => p && p.he && short(p) && !here.has(clean(p.he)) && test[pass](p.he));
+        if (p) { out.push(Object.assign({}, p, { _from: g(l.title || "") })); here.add(clean(p.he)); per[i] = (per[i] || 0) + 1; }
       }
       return out;
     });

@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612072237"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612092133"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -5886,9 +5886,12 @@ checkAnswer(document.createElement("button"), ok, ex, ph);
 function showMatchPairs(ex) {
 const seen = new Set();
 const nPairs = lesson.part === 0 || lesson.part === 1 ? Math.max(2, Math.min(4, lesson.newCount || 4)) : 4;
-const pairs = shuffle(lesson.words.slice(0, lesson.newCount || lesson.words.length))
-.concat(lesson.part === 0 || lesson.part === 1 ? [] : shuffle(lesson.words))
+const kn = (w) => !!(window.WordMarks && !lesson.review && WordMarks.known(w));
+const cand = shuffle(lesson.words.slice(0, lesson.newCount || lesson.words.length))
+.concat(lesson.part === 0 || lesson.part === 1 ? [] : shuffle(lesson.words.slice()));
+const pairs = cand.filter(w => !kn(w)).concat(cand.filter(kn))
 .filter(w => !seen.has(w.ru) && !seen.has(w.he) && seen.add(w.ru) && seen.add(w.he)).slice(0, nPairs);
+const miss = (w) => { const i = lesson.words.indexOf(w); if (i >= 0) (lesson._missed = lesson._missed || {})[i] = 1; };
 screen.innerHTML = hostHTML(TASK.match, "") + `
     <div class="match">
       <div class="match-col" id="mHe"></div>
@@ -5918,6 +5921,7 @@ if (left === 0) setTimeout(() => checkAnswer(document.createElement("button"), !
 { ru: "пары", he: "", tr: "" }, hadError ? "Были ошибки в парах — повторим это задание в конце урока" : ""), 400);
 } else {
 hadError = true;
+miss(pick.side === "he" ? pick.w : w);
 [pick.b, b].forEach(x => { x.classList.remove("sel"); x.classList.add("no"); setTimeout(() => x.classList.remove("no"), 500); });
 playSound("wrong"); vibrate("error");
 pick = null;
@@ -5930,7 +5934,9 @@ shuffle([...pairs]).forEach(w => mk(document.getElementById("mRu"), w, "ru"));
 }
 const BLITZ_SEC = 30;
 function showBlitz(ex) {
-const pool = lesson.words.filter((w, i, arr) => arr.findIndex(x => x.ru === w.ru) === i);
+const pool0 = lesson.words.filter((w, i, arr) => arr.findIndex(x => x.ru === w.ru) === i);
+const unk = pool0.filter(w => !(window.WordMarks && !lesson.review && WordMarks.known(w)));
+const pool = unk.length >= 4 ? unk : pool0;
 screen.innerHTML = hostHTML(TASK.blitz, `<div class="q-ru">Переводи слова на скорость</div>
       <div class="blitz-start"><button class="btn blue" id="blGo">Поехали! ⚡</button></div>`) + `<div id="blitz"></div>`;
 document.getElementById("blGo").onclick = () => {
@@ -5971,12 +5977,15 @@ opts.innerHTML = "";
 shuffle([w, wrong]).forEach(o => {
 const b = document.createElement("button");
 b.className = "bl-opt"; b.textContent = o.ru;
-b.onpointerdown = (e) => { e.preventDefault(); pick(o === w, b); };
+b.onpointerdown = (e) => { e.preventDefault();
+if (o !== w && !over) { const i = lesson.words.indexOf(w); if (i >= 0) (lesson._missed = lesson._missed || {})[i] = 1; }
+pick(o === w, b); };
 opts.appendChild(b);
 });
 };
 const pick = (ok, b) => {
-if (over) return;
+if (over || b.disabled) return;
+b.parentNode.querySelectorAll("button").forEach(x => x.disabled = true);
 total++;
 if (ok) { right++; document.getElementById("blOk").textContent = right; playSound("pop"); b.classList.add("ok"); hostAct("thumb", 500); }
 else { playSound("wrong"); vibrate("error"); b.classList.add("no"); }
@@ -10899,12 +10908,13 @@ const WM = window.WordMarks;
 const o0 = weakFirst(words, weak);
 const ordered = WM ? o0.filter(w => WM.repeat(w)).concat(o0.filter(w => !WM.repeat(w) && !WM.known(w)), o0.filter(w => WM.known(w))) : o0;
 let ws, ps;
+const kn = (w) => !!(WM && WM.known(w));
 const half = Math.ceil(ordered.length / 2);
 if (k === 0) { ws = ordered.slice(0, Math.min(10, half)); ps = phrases.slice(0, 3); }
 else if (k === 1) { ws = ordered.slice(half, half + 10); ps = phrases.slice(3, 6); }
-else if (k === 2) { ws = shuf(ordered).slice(0, 10); ps = shuf(phrases).slice(0, 3); }
+else if (k === 2) { const u = ordered.filter(w => !kn(w)); ws = shuf(u).concat(shuf(ordered.filter(kn))).slice(0, 10); ps = shuf(phrases).slice(0, 3); }
 else { ws = ordered.slice(0, 10); ps = (weak.length ? weak : phrases).slice(-3); }
-if (ws.length < 6) ws = ws.concat(shuf(words.filter(w => !ws.includes(w)))).slice(0, 8);
+if (ws.length < 6) { const rest = shuf(words.filter(w => !ws.includes(w))); ws = ws.concat(rest.filter(w => !kn(w)), rest.filter(kn)).slice(0, 8); }
 if (!ps.length) ps = phrases.slice(0, 2);
 const exs = EX.filter(([t, v]) => t !== "build_phrase" || v < ps.length).map(([t, v]) => {
 const e = { type: t };
@@ -10929,7 +10939,8 @@ const flat = (w) => Object.assign({}, w, { he: G(w.he), tr: G(w.tr), ru: G(w.ru)
 const seen = new Set(), take = (w) => !seen.has(norm(w.he)) && seen.add(norm(w.he));
 const weak = (WM ? WM.repeatList().slice(-10).reverse() : []).map(w => Object.assign(flat(w), { _rep: true })).filter(take);
 const pool = shuf(words).map(flat);
-const pad = pool.filter(w => !(WM && WM.known(w))).concat(pool.filter(w => WM && WM.known(w))).filter(take).slice(0, Math.max(0, 8 - weak.length));
+const unk = pool.filter(w => !(WM && WM.known(w))).filter(take).slice(0, Math.max(0, 8 - weak.length));
+const pad = weak.length + unk.length >= 4 ? unk : unk.concat(pool.filter(w => WM && WM.known(w)).filter(take).slice(0, 4 - weak.length - unk.length));
 const ws = weak.concat(pad);
 if (ws.length < 4) return showToast("Не получилось собрать повторение — проверь интернет 😕");
 const T = ["choose_translation", "listen", "choose_hebrew"];
@@ -11470,13 +11481,22 @@ const n = data.newCount || data.words.length;
 let fresh = Array.from({ length: n }, (_, i) => i);
 let old = Array.from({ length: data.words.length - n }, (_, i) => n + i);
 const fk = fresh.filter(i => !isKnown(data.words[i]));
-if (fk.length >= 3) fresh = fk;
+const oldAll = old;
 old = old.filter(i => !isKnown(data.words[i]));
+if (fk.length + old.length >= 3) fresh = fk;
+else if (fk.length + old.length) { const kn = fresh.filter(i => !fk.includes(i)).concat(oldAll.filter(i => !old.includes(i)));
+fresh = fk.concat(shuf(kn).slice(0, 3 - fk.length - old.length)); }
 const oldRep = old.filter(i => isRepeat(data.words[i]));
 const rep = (list) => { const s = shuf(list); return s.filter(i => isRepeat(data.words[i])).concat(s.filter(i => !isRepeat(data.words[i]))); };
 let bag = [];
 const nextWord = (avoid) => {
-if (!bag.length) bag = rep(fresh).concat(oldRep.length ? shuf(oldRep).slice(0, 3) : old.length ? shuf(old).slice(0, 2) : []);
+if (!bag.length) {
+let tail = [];
+if (fresh.length < 3) tail = shuf(old.filter(i => !oldRep.includes(i)));
+else if (!oldRep.length) tail = shuf(old).slice(0, 2);
+bag = shuf(oldRep).slice(0, 3).concat(rep(fresh), tail);
+}
+if (!bag.length) bag = shuf(Array.from({ length: n }, (_, i) => i));
 let i = bag.findIndex(x => x !== avoid);
 if (i < 0) i = 0;
 return bag.splice(i, 1)[0];
@@ -11519,8 +11539,9 @@ if (to >= 3) out.push({ type: "match_pairs" });
 return out;
 }
 window.startLessonPart = function (id, k) {
-if (starting && Date.now() - starting < 4000) return;
-starting = Date.now();
+if (starting && Date.now() - starting < 12000) return;
+const my = starting = Date.now();
+setTimeout(() => { if (starting === my && typeof showToast === "function") showToast("Готовим урок… ⏳"); }, 1200);
 const onScreen = () => { const s = [...document.querySelectorAll("body > section")].find(x => !x.hidden); return s ? s.id : ""; };
 const from = onScreen();
 getLesson(id).then(raw => {
@@ -11538,14 +11559,25 @@ data.newCount = n;
 else if (k >= 3) data.exercises = buildExercises(data, k - 2);
 if (k === 2) {
 const keep = data.exercises.filter(e => e.word == null || !isKnown(data.words[e.word]));
-if (keep.filter(e => e.word != null).length >= 2) data.exercises = keep;
+if (keep.length >= 2) data.exercises = keep;
 }
 if (window.WordMarks && WordMarks.repeatFor) {
-WordMarks.repeatFor(data.words, 3).forEach((v, j) => {
-data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _rep: true, _from: v.from });
+const addRep = (wi, j) => {
 const mp = data.exercises.findIndex(e => e.type === "match_pairs");
 const at = k <= 1 ? (mp >= 0 ? mp : data.exercises.length) : Math.min(data.exercises.length, 1 + j * 3);
-data.exercises.splice(at, 0, { type: j % 2 ? "listen" : "choose_translation", word: data.words.length - 1 });
+data.exercises.splice(at, 0, { type: j % 2 ? "listen" : "choose_translation", word: wi });
+};
+const used = new Set(data.exercises.filter(e => e.word != null).map(e => e.word));
+data.words.forEach((w, i) => { if (i >= n && isRepeat(w)) w._rep = true; });
+const cap = k <= 1 ? 2 : 3;
+let j = 0;
+for (let i = n; i < data.words.length && j < 2; i++) {
+if (!isRepeat(data.words[i]) || used.has(i)) continue;
+addRep(i, j++); used.add(i);
+}
+WordMarks.repeatFor(data.words, cap - j).forEach(v => {
+data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _rep: true, _from: v.from });
+addRep(data.words.length - 1, j++);
 });
 }
 data.part = k; data.partsTotal = total;
@@ -11563,15 +11595,15 @@ starting = 0;
 if (onScreen() !== from) return;
 if (k === 0) showTip(id, () => startLesson(data)); else startLesson(data);
 };
-const cut = (p) => Promise.race([p, new Promise(res => setTimeout(() => res([]), 1500))]).catch(() => []);
+const cut = (p) => Promise.race([p, new Promise(res => setTimeout(() => res([]), 2500))]).catch(() => []);
 const extras = [];
-if (k >= 3) extras.push(cut(oldLessonWords(id, 2, data.words)).then(list => {
+if (k >= 3) extras.push(cut(oldLessonWords(id, 1, data.words)).then(list => {
 list.forEach((v, j) => {
 data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true, _from: v._from });
 data.exercises.splice(Math.min(data.exercises.length, 2 + j * 4), 0, { type: j % 2 ? "choose_hebrew" : "listen", word: data.words.length - 1 });
 });
 }));
-extras.push(cut(knownPhrases(id, k <= 1 ? 1 : k === 2 ? 2 : 3, data.phrases)).then(list => {
+extras.push(cut(knownPhrases(id, k <= 1 ? 2 : 3, data.phrases)).then(list => {
 data.phrases = data.phrases || [];
 list.forEach((p, j) => {
 data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true, _from: p._from });
@@ -11599,11 +11631,13 @@ return out;
 }
 function knownPhrases(cur, n, curPhrases) {
 const marks = store.get("wordMarks", {});
-const known = Object.keys(marks).filter(k => marks[k] === "k");
-const one = new Set(known.filter(k => !k.includes(" "))), many = known.filter(k => k.includes(" "));
 const clean = (he) => strip(g(he || "")).replace(/[?!.,״"׳']/g, "").replace(/\s+/g, " ").trim();
-const hasKnown = (he) => { const s = clean(he);
-return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); };
+const keysOf = (ok) => Object.keys(marks).filter(k => ok(marks[k])).map(clean).filter(Boolean);
+const matcher = (keys) => { const one = new Set(keys.filter(k => !k.includes(" "))), many = keys.filter(k => k.includes(" "));
+return (he) => { const s = clean(he);
+return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); }; };
+const hasKnown = matcher(keysOf(v => v === "k"));
+const hasRep = matcher(keysOf(v => v && v.m === "r"));
 const here = new Set((curPhrases || []).map(p => clean(p.he)));
 const lv = (x) => +(String(x).split("-")[1] || 0), L = lv(cur);
 const near = (x) => lv(x) === L ? 0 : lv(x) === L - 1 ? 1 : 2;
@@ -11611,12 +11645,13 @@ const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur
 if (!ids.length) return Promise.resolve([]);
 const short = (p) => clean(p.he).split(" ").length <= 5;
 return Promise.all(ids.map(x => getLesson(x).catch(() => null))).then(ls => {
-const out = [];
-for (const pass of [1, 2]) for (let i = 0; i < ls.length; i++) {
+const out = [], per = {};
+const test = [hasRep, hasKnown, () => true];
+for (const pass of [0, 1, 2]) for (const round of [0, 1]) for (let i = 0; i < ls.length; i++) {
 const l = ls[i];
-if (!l || out.length >= n || (pass === 2 && near(ids[i]) === 2)) continue;
-const p = shuf(l.phrases || []).find(p => p && p.he && short(p) && !here.has(clean(p.he)) && (pass === 2 || hasKnown(p.he)));
-if (p) { out.push(Object.assign({}, p, { _from: g(l.title || "") })); here.add(clean(p.he)); }
+if (!l || out.length >= n || (per[i] || 0) > round || (pass === 2 && near(ids[i]) === 2)) continue;
+const p = shuf(l.phrases || []).find(p => p && p.he && short(p) && !here.has(clean(p.he)) && test[pass](p.he));
+if (p) { out.push(Object.assign({}, p, { _from: g(l.title || "") })); here.add(clean(p.he)); per[i] = (per[i] || 0) + 1; }
 }
 return out;
 });
@@ -11770,15 +11805,19 @@ s.querySelectorAll(".pt-b").forEach(b => b.onclick = () => { close(); startLesso
 try {
 (function () {
 const KEY = "wordMarks";
-const norm = (he) => String(typeof g === "function" ? g(he || "") : he || "").replace(/[֑-ׇ]/g, "").replace(/[?!.,]/g, "").trim();
+const base = (he) => String(typeof g === "function" ? g(he || "") : he || "").replace(/[֑-ׇ]/g, "");
+const norm = (he) => base(he).replace(/[?!.,״"׳']/g, "").trim();
+const normOld = (he) => base(he).replace(/[?!.,]/g, "").trim();
 const all = () => store.get(KEY, {});
-function get(w) { const v = all()[norm(w.he)]; return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
+const raw = (s, he) => { const k = norm(he); return k in s ? s[k] : s[normOld(he)]; };
+function get(w) { const v = raw(all(), w.he); return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
 function set(w, m) {
-const s = all(), k = norm(w.he);
+const s = all(), k = norm(w.he), ko = normOld(w.he);
 if (!k) return;
+if (ko !== k) delete s[ko];
 if (m === "k") s[k] = "k";
 else if (m === "r") {
-const old = s[k] && s[k].from, cur = typeof lesson !== "undefined" && lesson && !lesson.review && !lesson.practice ? lesson.title : "";
+const old = s[k] && s[k].from, cur = typeof lesson !== "undefined" && lesson && !lesson.review && !lesson.practice && !w._rep && !w._old ? lesson.title : "";
 s[k] = { m: "r", he: w.he, tr: w.tr, ru: w.ru, audio: w.audio || undefined, from: w._from || old || cur || undefined };
 }
 else delete s[k];
@@ -11787,6 +11826,13 @@ store.set(KEY, s);
 const known = (w) => get(w) === "k";
 const repeat = (w) => get(w) === "r";
 function repeatList() { return Object.values(all()).filter(v => v && v.m === "r" && v.he); }
+function hit(w) {
+const s = all(), k = norm(w.he), v = raw(s, w.he);
+if (!v || v.m !== "r") return;
+if ((v.ok || 0) + 1 >= 2) { delete s[k]; delete s[normOld(w.he)]; }
+else { delete s[normOld(w.he)]; s[k] = Object.assign({}, v, { ok: (v.ok || 0) + 1 }); }
+store.set(KEY, s);
+}
 function wrapCard() {
 const orig = window.showWordCard;
 if (!orig || orig._wm) return;
@@ -11814,6 +11860,7 @@ window.showWordCard._wm = true;
 function lessonWords(l) {
 const idx = new Set();
 (l.exercises || []).forEach(e => { if (e.word != null && e.type !== "build_phrase") idx.add(e.word); });
+Object.keys(l._missed || {}).forEach(i => { if (l.words && l.words[+i]) idx.add(+i); });
 const seen = new Set();
 return [...idx].sort((a, b) => a - b).map(i => ({ i, w: l.words[i] }))
 .filter(x => x.w && !seen.has(norm(x.w.he)) && seen.add(norm(x.w.he)));
@@ -11824,7 +11871,9 @@ const list = lessonWords(l);
 if (!list.length) return;
 const missed = l._missed || {};
 if (!l._wmAuto) { l._wmAuto = true;
-list.forEach(x => { if (missed[x.i]) { if (!repeat(x.w)) set(x.w, "r"); } else if ((l.id === "repeat" || x.w._rep) && repeat(x.w)) set(x.w, ""); }); }
+list.forEach(x => { if (missed[x.i]) set(x.w, "r");
+else if (l.id === "repeat" && repeat(x.w)) set(x.w, "");
+else if (repeat(x.w) && !l.practice && !String(l.id).startsWith("exam-")) hit(x.w); }); }
 const isRep = (x) => x.w._rep || x.w._old;
 const own = list.filter(x => !isRep(x)), rep = list.filter(isRep);
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -11882,8 +11931,12 @@ res();
 });
 }
 function repeatFor(words, n) {
+n = n || 3;
 const have = new Set((words || []).map(w => norm(w.he)));
-return repeatList().filter(v => !have.has(norm(v.he))).slice(-(n || 3));
+const list = repeatList().filter(v => !have.has(norm(v.he)));
+const fresh = list.slice(-2), rest = list.slice(0, -2);
+for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+return fresh.reverse().concat(rest).slice(0, n);
 }
 function startRepeat() {
 const ws = repeatList().slice(-12);
@@ -11909,7 +11962,7 @@ function pathHTML() {
 const n = repeatList().length;
 return n ? `<button class="p-soon p-repeat" id="p-repeat"><b>🔁 Повтори слова</b><span>${n}</span></button>` : "";
 }
-window.WordMarks = { get, set, known, repeat, repeatList, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor };
+window.WordMarks = { get, set, known, repeat, repeatList, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit };
 wrapCard();
 window.addEventListener("DOMContentLoaded", wrapCard);
 })();

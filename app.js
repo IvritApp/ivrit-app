@@ -963,9 +963,13 @@ function showMatchPairs(ex) {
   const seen = new Set();
   // сначала новые слова урока; в частях «знакомство» (1–2) — только уже показанные слова (их может быть 3)
   const nPairs = lesson.part === 0 || lesson.part === 1 ? Math.max(2, Math.min(4, lesson.newCount || 4)) : 4;
-  const pairs = shuffle(lesson.words.slice(0, lesson.newCount || lesson.words.length))
-    .concat(lesson.part === 0 || lesson.part === 1 ? [] : shuffle(lesson.words))
+  // 09.12 (мама-тестер): слова «Запомнил» — только чтобы добрать до нужного числа пар
+  const kn = (w) => !!(window.WordMarks && !lesson.review && WordMarks.known(w));
+  const cand = shuffle(lesson.words.slice(0, lesson.newCount || lesson.words.length))
+    .concat(lesson.part === 0 || lesson.part === 1 ? [] : shuffle(lesson.words.slice()));   // 09.12 (тестер): КОПИЯ — shuffle мешает на месте, и задания после «пар» спрашивали не те слова
+  const pairs = cand.filter(w => !kn(w)).concat(cand.filter(kn))
     .filter(w => !seen.has(w.ru) && !seen.has(w.he) && seen.add(w.ru) && seen.add(w.he)).slice(0, nPairs);
+  const miss = (w) => { const i = lesson.words.indexOf(w); if (i >= 0) (lesson._missed = lesson._missed || {})[i] = 1; };   // → «🔁 Повторить» в конце
   screen.innerHTML = hostHTML(TASK.match, "") + `
     <div class="match">
       <div class="match-col" id="mHe"></div>
@@ -995,6 +999,7 @@ function showMatchPairs(ex) {
           { ru: "пары", he: "", tr: "" }, hadError ? "Были ошибки в парах — повторим это задание в конце урока" : ""), 400);
       } else {                                     // не пара
         hadError = true;
+        miss(pick.side === "he" ? pick.w : w);                          // слово на иврите, к которому не нашёл перевод
         [pick.b, b].forEach(x => { x.classList.remove("sel"); x.classList.add("no"); setTimeout(() => x.classList.remove("no"), 500); });
         playSound("wrong"); vibrate("error");
         pick = null;
@@ -1009,7 +1014,10 @@ function showMatchPairs(ex) {
 // --- «Блиц»: 30 секунд, слово за словом, два варианта — успей как можно больше ---
 const BLITZ_SEC = 30;
 function showBlitz(ex) {
-  const pool = lesson.words.filter((w, i, arr) => arr.findIndex(x => x.ru === w.ru) === i);
+  const pool0 = lesson.words.filter((w, i, arr) => arr.findIndex(x => x.ru === w.ru) === i);
+  // 09.12 (мама-тестер): слова «Запомнил» в блице — только если незнакомых меньше 4
+  const unk = pool0.filter(w => !(window.WordMarks && !lesson.review && WordMarks.known(w)));
+  const pool = unk.length >= 4 ? unk : pool0;
   screen.innerHTML = hostHTML(TASK.blitz, `<div class="q-ru">Переводи слова на скорость</div>
       <div class="blitz-start"><button class="btn blue" id="blGo">Поехали! ⚡</button></div>`) + `<div id="blitz"></div>`;
   document.getElementById("blGo").onclick = () => {
@@ -1052,12 +1060,15 @@ function showBlitz(ex) {
       shuffle([w, wrong]).forEach(o => {
         const b = document.createElement("button");
         b.className = "bl-opt"; b.textContent = o.ru;
-        b.onpointerdown = (e) => { e.preventDefault(); pick(o === w, b); };
+        b.onpointerdown = (e) => { e.preventDefault();
+          if (o !== w && !over) { const i = lesson.words.indexOf(w); if (i >= 0) (lesson._missed = lesson._missed || {})[i] = 1; }   // 09.12: ошибка → «Повторить»
+          pick(o === w, b); };
         opts.appendChild(b);
       });
     };
     const pick = (ok, b) => {
-      if (over) return;
+      if (over || b.disabled) return;
+      b.parentNode.querySelectorAll("button").forEach(x => x.disabled = true);   // 09.12: двойное касание не считает ответ дважды
       total++;
       if (ok) { right++; document.getElementById("blOk").textContent = right; playSound("pop"); b.classList.add("ok"); hostAct("thumb", 500); }
       else { playSound("wrong"); vibrate("error"); b.classList.add("no"); }

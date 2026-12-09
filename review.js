@@ -36,12 +36,13 @@
     const o0 = weakFirst(words, weak);
     const ordered = WM ? o0.filter(w => WM.repeat(w)).concat(o0.filter(w => !WM.repeat(w) && !WM.known(w)), o0.filter(w => WM.known(w))) : o0;
     let ws, ps;
+    const kn = (w) => !!(WM && WM.known(w));                          // 09.12 (мама-тестер): «Запомнил» — только чтобы добрать до 6 слов
     const half = Math.ceil(ordered.length / 2);
     if (k === 0) { ws = ordered.slice(0, Math.min(10, half)); ps = phrases.slice(0, 3); }
     else if (k === 1) { ws = ordered.slice(half, half + 10); ps = phrases.slice(3, 6); }
-    else if (k === 2) { ws = shuf(ordered).slice(0, 10); ps = shuf(phrases).slice(0, 3); }
+    else if (k === 2) { const u = ordered.filter(w => !kn(w)); ws = shuf(u).concat(shuf(ordered.filter(kn))).slice(0, 10); ps = shuf(phrases).slice(0, 3); }
     else { ws = ordered.slice(0, 10); ps = (weak.length ? weak : phrases).slice(-3); }
-    if (ws.length < 6) ws = ws.concat(shuf(words.filter(w => !ws.includes(w)))).slice(0, 8);
+    if (ws.length < 6) { const rest = shuf(words.filter(w => !ws.includes(w))); ws = ws.concat(rest.filter(w => !kn(w)), rest.filter(kn)).slice(0, 8); }
     if (!ps.length) ps = phrases.slice(0, 2);
     // работа над ошибками: трудные фразы квеста — в начало и в «собери фразу»
     const exs = EX.filter(([t, v]) => t !== "build_phrase" || v < ps.length).map(([t, v]) => {
@@ -71,7 +72,9 @@
     const seen = new Set(), take = (w) => !seen.has(norm(w.he)) && seen.add(norm(w.he));
     const weak = (WM ? WM.repeatList().slice(-10).reverse() : []).map(w => Object.assign(flat(w), { _rep: true })).filter(take);
     const pool = shuf(words).map(flat);
-    const pad = pool.filter(w => !(WM && WM.known(w))).concat(pool.filter(w => WM && WM.known(w))).filter(take).slice(0, Math.max(0, 8 - weak.length));
+    // 09.12 (мама-тестер): «Запомнил» добираем, только если иначе меньше 4 слов
+    const unk = pool.filter(w => !(WM && WM.known(w))).filter(take).slice(0, Math.max(0, 8 - weak.length));
+    const pad = weak.length + unk.length >= 4 ? unk : unk.concat(pool.filter(w => WM && WM.known(w)).filter(take).slice(0, 4 - weak.length - unk.length));
     const ws = weak.concat(pad);
     if (ws.length < 4) return showToast("Не получилось собрать повторение — проверь интернет 😕");
     const T = ["choose_translation", "listen", "choose_hebrew"];

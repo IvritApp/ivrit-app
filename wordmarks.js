@@ -8,16 +8,22 @@
 // =====================================================
 (function () {
   const KEY = "wordMarks";
-  const norm = (he) => String(typeof g === "function" ? g(he || "") : he || "").replace(/[֑-ׇ]/g, "").replace(/[?!.,]/g, "").trim();
+  // 09.12: ключ без ' ״ ׳ " — как strip() в parts.js (иначе «Запомнил» у צ'יפס не находился во фразах); старый ключ читаем тоже
+  const base = (he) => String(typeof g === "function" ? g(he || "") : he || "").replace(/[֑-ׇ]/g, "");
+  const norm = (he) => base(he).replace(/[?!.,״"׳']/g, "").trim();
+  const normOld = (he) => base(he).replace(/[?!.,]/g, "").trim();
   const all = () => store.get(KEY, {});
-  function get(w) { const v = all()[norm(w.he)]; return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
+  const raw = (s, he) => { const k = norm(he); return k in s ? s[k] : s[normOld(he)]; };
+  function get(w) { const v = raw(all(), w.he); return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
   function set(w, m) {
-    const s = all(), k = norm(w.he);
+    const s = all(), k = norm(w.he), ko = normOld(w.he);
     if (!k) return;
+    if (ko !== k) delete s[ko];                                   // старый ключ (с апострофом) — переезжает на новый
     if (m === "k") s[k] = "k";
     else if (m === "r") {
       // from — из какого урока слово (03.12: в других уроках подписываем «🔁 Повторяем: из урока …»)
-      const old = s[k] && s[k].from, cur = typeof lesson !== "undefined" && lesson && !lesson.review && !lesson.practice ? lesson.title : "";
+      // (слово из прошлого урока, _rep/_old, НЕ получает название текущего урока — тестер 09.12)
+      const old = s[k] && s[k].from, cur = typeof lesson !== "undefined" && lesson && !lesson.review && !lesson.practice && !w._rep && !w._old ? lesson.title : "";
       s[k] = { m: "r", he: w.he, tr: w.tr, ru: w.ru, audio: w.audio || undefined, from: w._from || old || cur || undefined };
     }
     else delete s[k];
@@ -26,6 +32,14 @@
   const known = (w) => get(w) === "k";
   const repeat = (w) => get(w) === "r";
   function repeatList() { return Object.values(all()).filter(v => v && v.m === "r" && v.he); }
+  // 09.12 (мама-тестер): подмешанное «Повторить» уходит из повтора после ДВУХ верных ответов (в разных частях/уроках), а не одного лёгкого
+  function hit(w) {
+    const s = all(), k = norm(w.he), v = raw(s, w.he);
+    if (!v || v.m !== "r") return;
+    if ((v.ok || 0) + 1 >= 2) { delete s[k]; delete s[normOld(w.he)]; }
+    else { delete s[normOld(w.he)]; s[k] = Object.assign({}, v, { ok: (v.ok || 0) + 1 }); }
+    store.set(KEY, s);
+  }
 
   // ---------- 1) карточка нового слова: «Уже знаю» ----------
   function wrapCard() {
@@ -59,6 +73,7 @@
   function lessonWords(l) {
     const idx = new Set();
     (l.exercises || []).forEach(e => { if (e.word != null && e.type !== "build_phrase") idx.add(e.word); });
+    Object.keys(l._missed || {}).forEach(i => { if (l.words && l.words[+i]) idx.add(+i); });   // ошибки в «парах» и блице (09.12)
     const seen = new Set();
     return [...idx].sort((a, b) => a - b).map(i => ({ i, w: l.words[i] }))
       .filter(x => x.w && !seen.has(norm(x.w.he)) && seen.add(norm(x.w.he)));
@@ -72,7 +87,9 @@
     // в «🔁 Повтори слова» слово без ошибки уходит из списка повторения (отметить снова можно кнопками ниже)
     // автоотметки — ОДИН раз за занятие (иначе «Готово» в окне снова перетирало выбор игрока — отзыв тестерши)
     if (!l._wmAuto) { l._wmAuto = true;
-      list.forEach(x => { if (missed[x.i]) { if (!repeat(x.w)) set(x.w, "r"); } else if ((l.id === "repeat" || x.w._rep) && repeat(x.w)) set(x.w, ""); }); }   // слово «Повторить», отвеченное без ошибки, уходит из повтора
+      list.forEach(x => { if (missed[x.i]) set(x.w, "r");                                    // ошибка — «Повторить» (счётчик верных ответов — заново)
+        else if (l.id === "repeat" && repeat(x.w)) set(x.w, "");          // «🔁 Повтори слова» без ошибки — сразу из повтора
+        else if (repeat(x.w) && !l.practice && !String(l.id).startsWith("exam-")) hit(x.w); }); }   // «Повторить» уходит после 2 верных ответов (в любом уроке)
     // 03.12 (мама-тестер: «в конце выдаёт слова, которые не учили»): слова этого урока — сверху, подмешанные повторения — отдельно
     const isRep = (x) => x.w._rep || x.w._old;
     const own = list.filter(x => !isRep(x)), rep = list.filter(isRep);
@@ -135,9 +152,14 @@
     });
   }
   // слова «🔁 Повторить» из ДРУГИХ уроков — их parts.js подмешивает в следующие уроки (не больше n)
+  // 09.12: 2 самых свежих + остальные вперемешку (раньше — всегда одни и те же 3 последних, старые не доходили)
   function repeatFor(words, n) {
+    n = n || 3;
     const have = new Set((words || []).map(w => norm(w.he)));
-    return repeatList().filter(v => !have.has(norm(v.he))).slice(-(n || 3));
+    const list = repeatList().filter(v => !have.has(norm(v.he)));
+    const fresh = list.slice(-2), rest = list.slice(0, -2);
+    for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+    return fresh.reverse().concat(rest).slice(0, n);
   }
 
   // ---------- 3) занятие «🔁 Повтори слова» ----------
@@ -168,7 +190,7 @@
     return n ? `<button class="p-soon p-repeat" id="p-repeat"><b>🔁 Повтори слова</b><span>${n}</span></button>` : "";
   }
 
-  window.WordMarks = { get, set, known, repeat, repeatList, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor };
+  window.WordMarks = { get, set, known, repeat, repeatList, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit };
   wrapCard();
   window.addEventListener("DOMContentLoaded", wrapCard);
 })();
