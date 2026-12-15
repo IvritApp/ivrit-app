@@ -13,6 +13,8 @@
   const norm = (c) => FINAL[c] || c;
   const view = () => document.getElementById("wordle");
   let words = null, G = null;          // G — текущая игра
+  let countdown = null;
+  const active = game => G === game && !view().hidden;
 
   function dayNum() { const d = new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - START) / 864e5); }
   // одинаковый для всех «перемешанный» порядок слов (простой генератор с постоянным зерном)
@@ -37,6 +39,7 @@
   function stats() { return Object.assign({ played: 0, won: 0, streak: 0, best: 0, dist: [0, 0, 0, 0, 0, 0], lastDay: null }, store.get("wordleStats", {})); }
 
   window.openWordle = async function () {
+    clearInterval(countdown);
     if (typeof stopHomeBird === "function") stopHomeBird();
     document.querySelectorAll("body > section").forEach(s => s.hidden = s.id !== "wordle");
     if (tg && tg.BackButton) tg.BackButton.show();
@@ -49,11 +52,11 @@
     const day = dayNum(), saved = store.get("wordle", null);
     const w = todayWord();
     G = saved && saved.day === day && saved.w === w.w ? saved : { day, w: w.w, rows: [], done: false, won: false, hint: false };
-    G.word = w; G.cur = [];
+    G.word = w; G.cur = []; G._busy = false;
     render();
   };
 
-  function save() { const { word, cur, ...rest } = G; store.set("wordle", rest); }
+  function save() { const { word, cur, _busy, ...rest } = G; store.set("wordle", rest); }
 
   function render() {
     const v = view();
@@ -77,7 +80,7 @@
     if (!h) return;
     if (G.hint || G.done) { h.innerHTML = G.hint && !G.done ? `💡 Перевод: <b>${g(G.word.ru)}</b>` : ""; return; }
     h.innerHTML = `<button class="wd-hint-b" id="wdHintB">💡 Подсказка: перевод</button>`;
-    document.getElementById("wdHintB").onclick = () => { G.hint = true; save(); hintLine(); vibrate("light"); };
+    document.getElementById("wdHintB").onclick = () => { if (G.done || G._busy) return; G.hint = true; save(); hintLine(); vibrate("light"); };
   }
 
   function rowEl(r) { return document.querySelector(`.wd-row[data-r="${r}"]`); }
@@ -115,14 +118,16 @@
     document.getElementById("wdEnter").onclick = enter;
   }
   function press(k) {
-    if (!G || G.done) return;
+    if (!G || G.done || G._busy) return;
     if (k === "del") G.cur.pop();
     else if (G.cur.length < LEN) G.cur.push(k);
     vibrate("light"); typing();
   }
   // физическая клавиатура (на компьютере)
   document.addEventListener("keydown", (e) => {
-    const v = view(); if (!v || v.hidden || !G || G.done) return;
+    const v = view(); if (!v || v.hidden || !G || G.done || G._busy) return;
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(e.target.tagName))) return;
     if (e.key === "Enter") { e.preventDefault(); enter(); }
     else if (e.key === "Backspace") { e.preventDefault(); press("del"); }
     else if (/^[א-ת]$/.test(e.key)) press(e.key);
@@ -141,13 +146,17 @@
     paintRow(r, guess, sc, true);
     playSound("pop");
     const won = sc.every(x => x === 2), over = won || G.rows.length >= TRIES;
+    // Попытка принята сразу. При выходе не теряем её и не завершаем чужую партию таймером.
+    const game = G;
+    if (over) recordResult(won); else save();
     setTimeout(() => {
+      if (!active(game)) return;
       G._busy = false;
-      if (over) finish(won); else { keyboard(); save(); }
+      if (over) finish(won); else keyboard();
     }, LEN * 220 + 450);
   }
 
-  function finish(won) {
+  function recordResult(won) {
     G.done = true; G.won = won;
     const s = stats(), day = G.day;
     if (s.lastDay !== day) {
@@ -162,17 +171,21 @@
       }
     }
     save();
+  }
+
+  function finish(won) {
+    const game = G;
     if (won) {
       const row = rowEl(G.rows.length - 1);
       [...row.children].forEach((c, i) => { c.style.animationDelay = (i * 0.09) + "s"; c.classList.remove("wd-flip"); c.classList.add("wd-win"); });
       playSound("finish"); vibrate("success");
       if (window.HAnim) HAnim.confetti({ size: "big" });
     } else { playSound("wrong"); vibrate("error"); }
-    setTimeout(() => showResult(true), won ? 900 : 500);
+    setTimeout(() => { if (active(game)) showResult(true); }, won ? 900 : 500);
   }
 
   function showResult(fresh) {
-    const w = G.word, s = stats(), won = G.won, n = G.rows.length;
+    const game = G, w = G.word, s = stats(), won = G.won, n = G.rows.length;
     document.getElementById("wdSub").textContent = won ? `Угадано с ${n}-й попытки${G.hint ? " (с подсказкой)" : ""}!` : "Попытки кончились — вот это слово:";
     hintLine();                                            // игра окончена — кнопку подсказки убираем
     const max = Math.max(1, ...s.dist);
@@ -193,18 +206,18 @@
         <button class="btn ghost" id="wdHome">${window.openMinigames ? "К мини-играм" : "На главную"}</button>
       </div>`;
     const say = () => speak(w.he, { audio: w.audio });
-    document.getElementById("wdSay").onclick = say; if (fresh) setTimeout(say, 400);
+    document.getElementById("wdSay").onclick = say; if (fresh) setTimeout(() => { if (active(game)) say(); }, 400);
     document.getElementById("wdShare").onclick = share;
     document.getElementById("wdHome").onclick = () => (window.openMinigames ? openMinigames() : showHome());
     if (window.HAnim) HAnim.mascot(document.getElementById("wdBird"), won ? (fresh ? "cheer" : "happy") : "sad", { size: 90 });
     const left = document.getElementById("wdLeft");
     const tick = () => {
-      if (!left.isConnected) return clearInterval(t);
+      if (!active(game) || !left.isConnected) return clearInterval(t);
       const d = new Date(), ms = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d;
       const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4);
       left.textContent = `${h} ч ${String(m).padStart(2, "0")} мин`;
     };
-    const t = setInterval(tick, 30000); tick();
+    const t = setInterval(tick, 30000); countdown = t; tick();
   }
 
   function share() {

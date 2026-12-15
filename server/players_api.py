@@ -59,9 +59,16 @@ def tg_api():
     return os.environ.get("HIRBIS_TG_API", "https://api.telegram.org").rstrip("/")
 
 
-def db():
+def connect_db():
+    """Open a connection to the database initialized during startup."""
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
+    return c
+
+
+def db():
+    """Initialize or migrate the schema before serving requests or running the CLI."""
+    c = connect_db()
     c.execute("""CREATE TABLE IF NOT EXISTS players (
         tg_id INTEGER PRIMARY KEY, handle TEXT UNIQUE, name TEXT, tg_username TEXT,
         created REAL, last_seen REAL, ver INTEGER DEFAULT 0, state TEXT DEFAULT '{}',
@@ -1226,7 +1233,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(401, {"error": "telegram check failed"})
         route = self.path.split("?")[0].rstrip("/")
         with LOCK:
-            c = db()
+            c = connect_db()
             try:
                 res = self.route(c, route, user, p)
                 c.commit()

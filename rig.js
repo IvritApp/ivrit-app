@@ -223,10 +223,23 @@
     return el._g.g;
   }
   setInterval(tick, 70);
-  // заранее скачать части Давида и Цили (по 9 маленьких картинок), когда приложение уже открылось
-  // (старый риг выключен по умолчанию — его части не качаем) поза Б: основа, заплатки и жесты — заранее, когда приложение открылось
-  // (жесты — по требованию, см. ready). Выключена поза Б (hirbis_rig2 = 0) — ничего не качаем
-  setTimeout(() => { try { if (localStorage.getItem("hirbis_rig2") === "0") return; } catch (e) {}
+  function warmRigs() {
+    try { if (localStorage.getItem("hirbis_rig2") === "0") return; } catch (e) {}
     Object.keys(RIGS2).forEach(id => ["base", "c_eyeL", "c_eyeR", "c_mouth", "g_wave", "g_cheer", "g_thumb", "g_oops"]
-      .forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; })); }, 2500);
+      .forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; }));
+  }
+  // Пока Хибри учит первому слову, не конкурируем с его озвучкой и картинкой.
+  // Начинаем со страницы успеха, до выбора героя. Для вернувшихся сохраняем прежний таймер.
+  setTimeout(() => {
+    const ob = document.getElementById("onboarding"), step = document.getElementById("ob-step");
+    const waiting = () => !ob.hidden && !step.querySelector("#fwGo, #ob-name, #ob-nick, .ob-hero");
+    if (!ob || !step || !waiting() || typeof MutationObserver === "undefined") return warmRigs();
+    const watch = new MutationObserver(() => {
+      if (waiting()) return;
+      watch.disconnect();
+      warmRigs();
+    });
+    watch.observe(step, { childList: true });
+    watch.observe(ob, { attributes: true, attributeFilter: ["hidden"] });
+  }, 2500);
 })();

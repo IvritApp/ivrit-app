@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612092133"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612131938"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -1963,9 +1963,23 @@ else el._g = { g: pick(["think", "think", "thumb", "shrug"]), until: now + 1700 
 return el._g.g;
 }
 setInterval(tick, 70);
-setTimeout(() => { try { if (localStorage.getItem("hirbis_rig2") === "0") return; } catch (e) {}
+function warmRigs() {
+try { if (localStorage.getItem("hirbis_rig2") === "0") return; } catch (e) {}
 Object.keys(RIGS2).forEach(id => ["base", "c_eyeL", "c_eyeR", "c_mouth", "g_wave", "g_cheer", "g_thumb", "g_oops"]
-.forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; })); }, 2500);
+.forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; }));
+}
+setTimeout(() => {
+const ob = document.getElementById("onboarding"), step = document.getElementById("ob-step");
+const waiting = () => !ob.hidden && !step.querySelector("#fwGo, #ob-name, #ob-nick, .ob-hero");
+if (!ob || !step || !waiting() || typeof MutationObserver === "undefined") return warmRigs();
+const watch = new MutationObserver(() => {
+if (waiting()) return;
+watch.disconnect();
+warmRigs();
+});
+watch.observe(step, { childList: true });
+watch.observe(ob, { attributes: true, attributeFilter: ["hidden"] });
+}, 2500);
 })();
 } catch (e) { setTimeout(function () { throw e; }); }
 /* ===== store.js ===== */
@@ -10894,19 +10908,28 @@ return { words, phrases };
 }
 const shuf = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 function weakFirst(words, weak) {
-const txt = weak.map(x => x.he).join(" ");
 const strip = s => String(s).replace(/[֑-ׇ]/g, "").replace(/\{[mf]:([^}]*)\}/g, "$1");
-const w1 = words.filter(w => strip(txt).includes(strip(w.he).split(" ")[0]));
-return [...w1, ...words.filter(w => !w1.includes(w))];
+const txt = strip(weak.map(x => x.he).join(" "));
+const first = [], rest = [];
+for (const w of words) (txt.includes(strip(w.he).split(" ")[0]) ? first : rest).push(w);
+return first.concat(rest);
+}
+function byMark(words, marks) {
+if (!marks) return words;
+const repeat = [], fresh = [], known = [];
+for (const w of words) {
+const mark = marks.get(w);
+(mark === "r" ? repeat : mark === "k" ? known : fresh).push(w);
+}
+return repeat.concat(fresh, known);
 }
 window.buildReview = async function (levelId, k) {
 const lvl = levelById(levelId);
 if (!lvl) throw new Error("no level");
 const { words, phrases } = await levelData(lvl);
 const weak = store.get("weak_q-" + lvl.quest, []);
-const WM = window.WordMarks;
-const o0 = weakFirst(words, weak);
-const ordered = WM ? o0.filter(w => WM.repeat(w)).concat(o0.filter(w => !WM.repeat(w) && !WM.known(w)), o0.filter(w => WM.known(w))) : o0;
+const WM = window.WordMarks && window.WordMarks.snapshot();
+const ordered = byMark(weakFirst(words, weak), WM);
 let ws, ps;
 const kn = (w) => !!(WM && WM.known(w));
 const half = Math.ceil(ordered.length / 2);
@@ -10933,7 +10956,7 @@ const fromPath = !document.getElementById("path").hidden;
 let words;
 try { words = (await levelData(lvl)).words; } catch (e) { words = []; } finally { gateBusy = false; }
 if (fromPath && document.getElementById("path").hidden) return;
-const WM = window.WordMarks, G = (s) => (typeof g === "function" ? g(s) : s);
+const WM = window.WordMarks && window.WordMarks.snapshot(), G = (s) => (typeof g === "function" ? g(s) : s);
 const norm = WM ? WM.norm : (s) => s;
 const flat = (w) => Object.assign({}, w, { he: G(w.he), tr: G(w.tr), ru: G(w.ru) });
 const seen = new Set(), take = (w) => !seen.has(norm(w.he)) && seen.add(norm(w.he));
@@ -11810,7 +11833,8 @@ const norm = (he) => base(he).replace(/[?!.,״"׳']/g, "").trim();
 const normOld = (he) => base(he).replace(/[?!.,]/g, "").trim();
 const all = () => store.get(KEY, {});
 const raw = (s, he) => { const k = norm(he); return k in s ? s[k] : s[normOld(he)]; };
-function get(w) { const v = raw(all(), w.he); return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
+function readMark(s, w) { const v = raw(s, w.he); return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
+function get(w) { return readMark(all(), w); }
 function set(w, m) {
 const s = all(), k = norm(w.he), ko = normOld(w.he);
 if (!k) return;
@@ -11825,7 +11849,12 @@ store.set(KEY, s);
 }
 const known = (w) => get(w) === "k";
 const repeat = (w) => get(w) === "r";
-function repeatList() { return Object.values(all()).filter(v => v && v.m === "r" && v.he); }
+const repeats = (s) => Object.values(s).filter(v => v && v.m === "r" && v.he);
+function repeatList() { return repeats(all()); }
+function snapshot() {
+const s = all();
+return { norm, get: w => readMark(s, w), known: w => readMark(s, w) === "k", repeatList: () => repeats(s) };
+}
 function hit(w) {
 const s = all(), k = norm(w.he), v = raw(s, w.he);
 if (!v || v.m !== "r") return;
@@ -11962,7 +11991,7 @@ function pathHTML() {
 const n = repeatList().length;
 return n ? `<button class="p-soon p-repeat" id="p-repeat"><b>🔁 Повтори слова</b><span>${n}</span></button>` : "";
 }
-window.WordMarks = { get, set, known, repeat, repeatList, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit };
+window.WordMarks = { get, set, known, repeat, repeatList, snapshot, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit };
 wrapCard();
 window.addEventListener("DOMContentLoaded", wrapCard);
 })();
@@ -11977,6 +12006,8 @@ const KEYS = [["ק", "ר", "א", "ט", "ו", "ן", "ם", "פ"], ["ש", "ד", "ג
 const norm = (c) => FINAL[c] || c;
 const view = () => document.getElementById("wordle");
 let words = null, G = null;
+let countdown = null;
+const active = game => G === game && !view().hidden;
 function dayNum() { const d = new Date(); return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - START) / 864e5); }
 function order(n) {
 const a = Array.from({ length: n }, (_, i) => i); let s = 20261116;
@@ -11994,6 +12025,7 @@ return res;
 }
 function stats() { return Object.assign({ played: 0, won: 0, streak: 0, best: 0, dist: [0, 0, 0, 0, 0, 0], lastDay: null }, store.get("wordleStats", {})); }
 window.openWordle = async function () {
+clearInterval(countdown);
 if (typeof stopHomeBird === "function") stopHomeBird();
 document.querySelectorAll("body > section").forEach(s => s.hidden = s.id !== "wordle");
 if (tg && tg.BackButton) tg.BackButton.show();
@@ -12006,10 +12038,10 @@ catch (e) { v.innerHTML = `<p class="task">Не удалось загрузит�
 const day = dayNum(), saved = store.get("wordle", null);
 const w = todayWord();
 G = saved && saved.day === day && saved.w === w.w ? saved : { day, w: w.w, rows: [], done: false, won: false, hint: false };
-G.word = w; G.cur = [];
+G.word = w; G.cur = []; G._busy = false;
 render();
 };
-function save() { const { word, cur, ...rest } = G; store.set("wordle", rest); }
+function save() { const { word, cur, _busy, ...rest } = G; store.set("wordle", rest); }
 function render() {
 const v = view();
 v.innerHTML = `
@@ -12031,7 +12063,7 @@ const h = document.getElementById("wdHint");
 if (!h) return;
 if (G.hint || G.done) { h.innerHTML = G.hint && !G.done ? `💡 Перевод: <b>${g(G.word.ru)}</b>` : ""; return; }
 h.innerHTML = `<button class="wd-hint-b" id="wdHintB">💡 Подсказка: перевод</button>`;
-document.getElementById("wdHintB").onclick = () => { G.hint = true; save(); hintLine(); vibrate("light"); };
+document.getElementById("wdHintB").onclick = () => { if (G.done || G._busy) return; G.hint = true; save(); hintLine(); vibrate("light"); };
 }
 function rowEl(r) { return document.querySelector(`.wd-row[data-r="${r}"]`); }
 function paintRow(r, guess, sc, animate) {
@@ -12067,13 +12099,15 @@ document.querySelectorAll(".wd-k").forEach(b => b.onpointerdown = (e) => { e.pre
 document.getElementById("wdEnter").onclick = enter;
 }
 function press(k) {
-if (!G || G.done) return;
+if (!G || G.done || G._busy) return;
 if (k === "del") G.cur.pop();
 else if (G.cur.length < LEN) G.cur.push(k);
 vibrate("light"); typing();
 }
 document.addEventListener("keydown", (e) => {
-const v = view(); if (!v || v.hidden || !G || G.done) return;
+const v = view(); if (!v || v.hidden || !G || G.done || G._busy) return;
+if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(e.target.tagName))) return;
 if (e.key === "Enter") { e.preventDefault(); enter(); }
 else if (e.key === "Backspace") { e.preventDefault(); press("del"); }
 else if (/^[א-ת]$/.test(e.key)) press(e.key);
@@ -12091,12 +12125,15 @@ G._busy = true;
 paintRow(r, guess, sc, true);
 playSound("pop");
 const won = sc.every(x => x === 2), over = won || G.rows.length >= TRIES;
+const game = G;
+if (over) recordResult(won); else save();
 setTimeout(() => {
+if (!active(game)) return;
 G._busy = false;
-if (over) finish(won); else { keyboard(); save(); }
+if (over) finish(won); else keyboard();
 }, LEN * 220 + 450);
 }
-function finish(won) {
+function recordResult(won) {
 G.done = true; G.won = won;
 const s = stats(), day = G.day;
 if (s.lastDay !== day) {
@@ -12111,16 +12148,19 @@ G.pts = pts; store.set(todayKey(), store.get(todayKey(), 0) + pts);
 }
 }
 save();
+}
+function finish(won) {
+const game = G;
 if (won) {
 const row = rowEl(G.rows.length - 1);
 [...row.children].forEach((c, i) => { c.style.animationDelay = (i * 0.09) + "s"; c.classList.remove("wd-flip"); c.classList.add("wd-win"); });
 playSound("finish"); vibrate("success");
 if (window.HAnim) HAnim.confetti({ size: "big" });
 } else { playSound("wrong"); vibrate("error"); }
-setTimeout(() => showResult(true), won ? 900 : 500);
+setTimeout(() => { if (active(game)) showResult(true); }, won ? 900 : 500);
 }
 function showResult(fresh) {
-const w = G.word, s = stats(), won = G.won, n = G.rows.length;
+const game = G, w = G.word, s = stats(), won = G.won, n = G.rows.length;
 document.getElementById("wdSub").textContent = won ? `Угадано с ${n}-й попытки${G.hint ? " (с подсказкой)" : ""}!` : "Попытки кончились — вот это слово:";
 hintLine();
 const max = Math.max(1, ...s.dist);
@@ -12141,18 +12181,18 @@ document.getElementById("wdBottom").innerHTML = `
         <button class="btn ghost" id="wdHome">${window.openMinigames ? "К мини-играм" : "На главную"}</button>
       </div>`;
 const say = () => speak(w.he, { audio: w.audio });
-document.getElementById("wdSay").onclick = say; if (fresh) setTimeout(say, 400);
+document.getElementById("wdSay").onclick = say; if (fresh) setTimeout(() => { if (active(game)) say(); }, 400);
 document.getElementById("wdShare").onclick = share;
 document.getElementById("wdHome").onclick = () => (window.openMinigames ? openMinigames() : showHome());
 if (window.HAnim) HAnim.mascot(document.getElementById("wdBird"), won ? (fresh ? "cheer" : "happy") : "sad", { size: 90 });
 const left = document.getElementById("wdLeft");
 const tick = () => {
-if (!left.isConnected) return clearInterval(t);
+if (!active(game) || !left.isConnected) return clearInterval(t);
 const d = new Date(), ms = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d;
 const h = Math.floor(ms / 36e5), m = Math.floor(ms % 36e5 / 6e4);
 left.textContent = `${h} ч ${String(m).padStart(2, "0")} мин`;
 };
-const t = setInterval(tick, 30000); tick();
+const t = setInterval(tick, 30000); countdown = t; tick();
 }
 function share() {
 const grid = G.rows.map(r => [...r.s].reverse().map(x => ["⬜", "🟨", "🟩"][x]).join("")).join("\n");
@@ -14135,28 +14175,33 @@ let course = null;
 function testMode() { return store.get("testmode", false) === true; }
 const MEDAL_PCT = { silver: 0.85, bronze: 0.70 };
 function medalNeed(n, k) { return k === "gold" ? n : Math.ceil(n * MEDAL_PCT[k] - 1e-9); }
-function levelGold(l) {
+function hasLevel(l, lessons, questKey) {
 if (!l.lessons || !l.lessons.length) return false;
-const gold = store.get("perfect", []);
-return l.lessons.every(id => gold.includes(id)) && store.get("questGold_q-" + l.quest, false);
+return l.lessons.every(id => lessons.includes(id)) && store.get(questKey + l.quest, false);
 }
-function levelDone(l) {
-if (!l.lessons || !l.lessons.length) return false;
-return l.lessons.every(id => store.get("done", []).includes(id)) && store.get("quest_q-" + l.quest, false);
+function levelGold(l) { return hasLevel(l, perfectLessons(), "questGold_q-"); }
+function levelDone(l) { return hasLevel(l, doneLessons(), "quest_q-"); }
+function pathProgress() {
+const done = doneLessons(), gold = perfectLessons();
+return {
+done, gold,
+completed: l => hasLevel(l, done, "quest_q-"),
+golden: l => hasLevel(l, gold, "questGold_q-"),
+};
 }
-function chapterMedal(ch) {
-const n = ch.levels.length, g = ch.levels.filter(levelGold).length, d = ch.levels.filter(levelDone).length;
-if (d < n) return null;
+function chapterMedal(ch, progress = pathProgress()) {
+if (!ch.levels.every(progress.completed)) return null;
+const n = ch.levels.length, g = ch.levels.filter(progress.golden).length;
 return g >= medalNeed(n, "gold") ? "gold" : g >= medalNeed(n, "silver") ? "silver" : g >= medalNeed(n, "bronze") ? "bronze" : null;
 }
 const MEDAL = { gold: ["🥇", "Золотая"], silver: ["🥈", "Серебряная"], bronze: ["🥉", "Бронзовая"] };
-function updateMedals() {
+function updateMedals(progress = pathProgress()) {
 if (!course) return;
 const m = store.get("medals", {});
 const rank = { bronze: 1, silver: 2, gold: 3 };
 let won = null;
-course.chapters.forEach(ch => { const md = chapterMedal(ch); if (md && (!m[ch.id] || rank[md] > rank[m[ch.id]])) { m[ch.id] = md; won = { type: md, ch: ch }; } });
-store.set("medals", m);
+course.chapters.forEach(ch => { const md = chapterMedal(ch, progress); if (md && (!m[ch.id] || rank[md] > rank[m[ch.id]])) { m[ch.id] = md; won = { type: md, ch: ch }; } });
+if (won) store.set("medals", m);
 if (won && window.HAnim) setTimeout(() => HAnim.play("medal", { type: won.type, title: (won.ch.title || "Глава") + " — пройдена!",
 text: MEDAL[won.type][1] + " медаль — твоя!", onPeak: () => { if (typeof playSound === "function") playSound("finish"); } }).catch(() => {}), 500);
 }
@@ -14181,22 +14226,24 @@ const lesson1 = () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) :
 showTaxi(() => (window.Numbers && !Numbers.done()) ? openNumbers({ fromPath: true, next: lesson1 }) : lesson1());
 return true;
 }
-function levelStarted(l) {
+function levelStarted(l, d = doneLessons()) {
 if (!l) return false;
-const d = doneLessons(), parts = store.get("parts", {}) || {};
+const parts = store.get("parts", {}) || {};
 return (l.lessons || []).some(id => d.includes(id) || parts[id] > 0) || !!store.get("quest_q-" + l.quest, false);
 }
-function gatePassed(ch, i) {
+function gatePassed(ch, i, done = doneLessons()) {
 const l = ch.levels[i];
-return !l || doneLessons().includes("gate-" + l.id) || levelStarted(ch.levels[i + 1])
-|| (i === ch.levels.length - 1 && doneLessons().includes("exam-" + ch.id));
+return !l || done.includes("gate-" + l.id) || levelStarted(ch.levels[i + 1], done)
+|| (i === ch.levels.length - 1 && done.includes("exam-" + ch.id));
 }
-function levelOpen(ch, i) { return testMode() || i === 0 || (levelDone(ch.levels[i - 1]) && gatePassed(ch, i - 1)); }
-function currentLevelIdx(ch) {
+function levelOpen(ch, i, progress = pathProgress()) {
+return testMode() || i === 0 || (progress.completed(ch.levels[i - 1]) && gatePassed(ch, i - 1, progress.done));
+}
+function currentLevelIdx(ch, progress = pathProgress()) {
 const ready = ch.levels.map((l, i) => l.soon ? -1 : i).filter(i => i >= 0);
 const picked = store.get("level_" + ch.id, null);
-if (picked !== null && ready.includes(picked) && levelOpen(ch, picked)) return picked;
-const open = ready.find(i => !levelDone(ch.levels[i]) || !gatePassed(ch, i));
+if (picked !== null && ready.includes(picked) && levelOpen(ch, picked, progress)) return picked;
+const open = ready.find(i => !progress.completed(ch.levels[i]) || !gatePassed(ch, i, progress.done));
 return open !== undefined ? open : ready[ready.length - 1];
 }
 function questIcon(img) {
@@ -14206,14 +14253,14 @@ return svg ? `<i class="p-quest-svg">${svg}</i>` : `<img src="assets/${img}.png"
 }
 function renderPath() {
 const ch = course.chapters[0];
-const lvlIdx = currentLevelIdx(ch);
+const progress = pathProgress();
+const { done, gold } = progress;
+const lvlIdx = currentLevelIdx(ch, progress);
 const lvl = ch.levels[lvlIdx];
-updateMedals();
-const goldLevels = ch.levels.filter(levelGold).length;
+updateMedals(progress);
+const goldLevels = ch.levels.filter(progress.golden).length;
 const myMedal = store.get("medals", {})[ch.id];
-const isGoldLvl = levelGold(lvl);
-const done = doneLessons();
-const gold = perfectLessons();
+const isGoldLvl = progress.golden(lvl);
 const goldCount = lvl.lessons.filter(id => gold.includes(id)).length;
 const allDone = testMode() || lvl.lessons.every(id => done.includes(id));
 const questDone = store.get("quest_q-" + lvl.quest, false);
@@ -14266,24 +14313,24 @@ k === "gold" ? `все ${ch.levels.length} уровней золотые` : `${m
     ${testMode() && isQ2 ? `<button class="p-q2" id="p-q2" data-q="${lvl.quest}">🗂 Старый квест (видно только тестировщику)</button>` : ""}
     ${(window.reviewNeeded && (reviewNeeded(lvl.id) || reviewDoneN(lvl.id) > 0)) ? `<div class="p-review">
       <div class="p-review-h">🔁 Повторение после квеста <small>${reviewDoneN(lvl.id)} из ${reviewCount}</small></div>
-      <div class="p-review-row">${reviewTitles.map((t, k) => { const id = `rev-${lvl.id}-${k + 1}`, dn = doneLessons().includes(id);
+      <div class="p-review-row">${reviewTitles.map((t, k) => { const id = `rev-${lvl.id}-${k + 1}`, dn = done.includes(id);
 return `<button class="p-rev${dn ? " done" : ""}" data-rev="${k}"><b>${dn ? "✓" : k + 1}</b><span>${t}</span></button>`; }).join("")}</div></div>` : ""}
     ${(() => {
-if (!window.startGate || !(levelDone(lvl) || testMode())) return "";
-const passed = doneLessons().includes("gate-" + lvl.id), weak = window.WordMarks ? Math.min(10, WordMarks.repeatList().length) : 0;
+if (!window.startGate || !(progress.completed(lvl) || testMode())) return "";
+const passed = done.includes("gate-" + lvl.id), weak = window.WordMarks ? Math.min(10, WordMarks.repeatList().length) : 0;
 const last = lvlIdx === ch.levels.length - 1, nextT = last ? "экзамен главы" : `уровень ${lvlIdx + 2}`;
-const open = passed || gatePassed(ch, lvlIdx);
+const open = passed || gatePassed(ch, lvlIdx, done);
 return `<button class="p-gate${open ? " done" : " cur"}" id="p-gate">${open ? "" : `<div class="p-start">Дальше</div>`}
         <span class="p-gate-ic">${passed ? "✓" : "🔁"}</span>
         <span class="p-gate-t"><b>Повторение уровня ${lvlIdx + 1}</b><small>${passed ? `Пройдено · ${nextT} открыт · можно ещё раз` : open ? "Можно повторить слова уровня"
 : `${weak ? `Слова, которые ты плохо ${g("{m:запомнил}{f:запомнила}")}: ${weak}` : "Повтори слова уровня"} — потом откроется ${nextT}`}</small></span></button>`;
 })()}
-    ${window.WordMarks && !(window.startGate && levelDone(lvl) && !gatePassed(ch, lvlIdx)) ? WordMarks.pathHTML() : ""}
+    ${window.WordMarks && !(window.startGate && progress.completed(lvl) && !gatePassed(ch, lvlIdx, done)) ? WordMarks.pathHTML() : ""}
     </div>
     <div class="p-lvl-list-title">Все уровни</div>
     ${ch.levels.map((l, i) => l.soon ? `<div class="p-soon"><b>Уровень ${i + 1} · ${l.title}</b><span>скоро</span></div>`
-: `<button class="p-soon p-lvl-go${i === lvlIdx ? " sel" : ""}${levelOpen(ch, i) ? "" : " locked"}" data-lvl="${i}"><b>Уровень ${i + 1} · ${l.title}</b><span>${i === lvlIdx ? "сейчас" : levelGold(l) ? "🏅" : levelDone(l) ? "✓" : levelOpen(ch, i) ? "›" : "🔒"}</span></button>`).join("")}
-    ${(() => { const open = testMode() || (ch.levels.every(levelDone) && gatePassed(ch, ch.levels.length - 1)), passed = doneLessons().includes("exam-" + ch.id);
+: `<button class="p-soon p-lvl-go${i === lvlIdx ? " sel" : ""}${levelOpen(ch, i, progress) ? "" : " locked"}" data-lvl="${i}"><b>Уровень ${i + 1} · ${l.title}</b><span>${i === lvlIdx ? "сейчас" : progress.golden(l) ? "🏅" : progress.completed(l) ? "✓" : levelOpen(ch, i, progress) ? "›" : "🔒"}</span></button>`).join("")}
+    ${(() => { const open = testMode() || (ch.levels.every(progress.completed) && gatePassed(ch, ch.levels.length - 1, done)), passed = done.includes("exam-" + ch.id);
 return `<button class="p-soon exam p-exam${open ? " open" : " locked"}" id="p-exam"><b>📝 ${ch.exam.title}</b><span>${passed ? "сдан ✓" : open ? "открыт — вперёд!" : `после ${ch.levels.length} уровней 🔒`}</span></button>`; })()}
     <div class="p-soon next"><b>Дальше — глава ${ch.next}</b><span>🔒</span></div>`;
 if (window.HAnim && !testMode()) {

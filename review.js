@@ -21,10 +21,20 @@
   const shuf = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // какие слова встречаются в трудных фразах — их ставим первыми
   function weakFirst(words, weak) {
-    const txt = weak.map(x => x.he).join(" ");
     const strip = s => String(s).replace(/[֑-ׇ]/g, "").replace(/\{[mf]:([^}]*)\}/g, "$1");
-    const w1 = words.filter(w => strip(txt).includes(strip(w.he).split(" ")[0]));
-    return [...w1, ...words.filter(w => !w1.includes(w))];
+    const txt = strip(weak.map(x => x.he).join(" "));
+    const first = [], rest = [];
+    for (const w of words) (txt.includes(strip(w.he).split(" ")[0]) ? first : rest).push(w);
+    return first.concat(rest);
+  }
+  function byMark(words, marks) {
+    if (!marks) return words;
+    const repeat = [], fresh = [], known = [];
+    for (const w of words) {
+      const mark = marks.get(w);
+      (mark === "r" ? repeat : mark === "k" ? known : fresh).push(w);
+    }
+    return repeat.concat(fresh, known);
   }
   window.buildReview = async function (levelId, k) {
     const lvl = levelById(levelId);
@@ -32,9 +42,8 @@
     const { words, phrases } = await levelData(lvl);
     const weak = store.get("weak_q-" + lvl.quest, []);
     // 22.11 (wordmarks.js): «повторить» — в самое начало, «уже знаю» — в конец
-    const WM = window.WordMarks;
-    const o0 = weakFirst(words, weak);
-    const ordered = WM ? o0.filter(w => WM.repeat(w)).concat(o0.filter(w => !WM.repeat(w) && !WM.known(w)), o0.filter(w => WM.known(w))) : o0;
+    const WM = window.WordMarks && window.WordMarks.snapshot();
+    const ordered = byMark(weakFirst(words, weak), WM);
     let ws, ps;
     const kn = (w) => !!(WM && WM.known(w));                          // 09.12 (мама-тестер): «Запомнил» — только чтобы добрать до 6 слов
     const half = Math.ceil(ordered.length / 2);
@@ -66,7 +75,7 @@
     let words;
     try { words = (await levelData(lvl)).words; } catch (e) { words = []; } finally { gateBusy = false; }
     if (fromPath && document.getElementById("path").hidden) return;    // пока грузилось, игрок ушёл с дорожки — урок не открываем
-    const WM = window.WordMarks, G = (s) => (typeof g === "function" ? g(s) : s);
+    const WM = window.WordMarks && window.WordMarks.snapshot(), G = (s) => (typeof g === "function" ? g(s) : s);
     const norm = WM ? WM.norm : (s) => s;
     const flat = (w) => Object.assign({}, w, { he: G(w.he), tr: G(w.tr), ru: G(w.ru) });
     const seen = new Set(), take = (w) => !seen.has(norm(w.he)) && seen.add(norm(w.he));

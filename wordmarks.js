@@ -14,7 +14,8 @@
   const normOld = (he) => base(he).replace(/[?!.,]/g, "").trim();
   const all = () => store.get(KEY, {});
   const raw = (s, he) => { const k = norm(he); return k in s ? s[k] : s[normOld(he)]; };
-  function get(w) { const v = raw(all(), w.he); return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
+  function readMark(s, w) { const v = raw(s, w.he); return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
+  function get(w) { return readMark(all(), w); }
   function set(w, m) {
     const s = all(), k = norm(w.he), ko = normOld(w.he);
     if (!k) return;
@@ -31,7 +32,13 @@
   }
   const known = (w) => get(w) === "k";
   const repeat = (w) => get(w) === "r";
-  function repeatList() { return Object.values(all()).filter(v => v && v.m === "r" && v.he); }
+  const repeats = (s) => Object.values(s).filter(v => v && v.m === "r" && v.he);
+  function repeatList() { return repeats(all()); }
+  // Снимок на одну сборку повторения. Следующий запуск заново читает отметки игрока.
+  function snapshot() {
+    const s = all();
+    return { norm, get: w => readMark(s, w), known: w => readMark(s, w) === "k", repeatList: () => repeats(s) };
+  }
   // 09.12 (мама-тестер): подмешанное «Повторить» уходит из повтора после ДВУХ верных ответов (в разных частях/уроках), а не одного лёгкого
   function hit(w) {
     const s = all(), k = norm(w.he), v = raw(s, w.he);
@@ -190,7 +197,7 @@
     return n ? `<button class="p-soon p-repeat" id="p-repeat"><b>🔁 Повтори слова</b><span>${n}</span></button>` : "";
   }
 
-  window.WordMarks = { get, set, known, repeat, repeatList, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit };
+  window.WordMarks = { get, set, known, repeat, repeatList, snapshot, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit };
   wrapCard();
   window.addEventListener("DOMContentLoaded", wrapCard);
 })();

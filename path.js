@@ -18,28 +18,35 @@ const MEDAL_PCT = { silver: 0.85, bronze: 0.70 };
 function medalNeed(n, k) { return k === "gold" ? n : Math.ceil(n * MEDAL_PCT[k] - 1e-9); }
 // Медали видны в профиле (потом — и друзьям, когда будет сервер).
 // =====================================================
-function levelGold(l) {
+function hasLevel(l, lessons, questKey) {
   if (!l.lessons || !l.lessons.length) return false;
-  const gold = store.get("perfect", []);
-  return l.lessons.every(id => gold.includes(id)) && store.get("questGold_q-" + l.quest, false);
+  return l.lessons.every(id => lessons.includes(id)) && store.get(questKey + l.quest, false);
 }
-function levelDone(l) {
-  if (!l.lessons || !l.lessons.length) return false;
-  return l.lessons.every(id => store.get("done", []).includes(id)) && store.get("quest_q-" + l.quest, false);
+function levelGold(l) { return hasLevel(l, perfectLessons(), "questGold_q-"); }
+function levelDone(l) { return hasLevel(l, doneLessons(), "quest_q-"); }
+
+// Снимок только на один синхронный расчёт. После урока или синхронизации читаем заново.
+function pathProgress() {
+  const done = doneLessons(), gold = perfectLessons();
+  return {
+    done, gold,
+    completed: l => hasLevel(l, done, "quest_q-"),
+    golden: l => hasLevel(l, gold, "questGold_q-"),
+  };
 }
-function chapterMedal(ch) {
-  const n = ch.levels.length, g = ch.levels.filter(levelGold).length, d = ch.levels.filter(levelDone).length;
-  if (d < n) return null;
+function chapterMedal(ch, progress = pathProgress()) {
+  if (!ch.levels.every(progress.completed)) return null;
+  const n = ch.levels.length, g = ch.levels.filter(progress.golden).length;
   return g >= medalNeed(n, "gold") ? "gold" : g >= medalNeed(n, "silver") ? "silver" : g >= medalNeed(n, "bronze") ? "bronze" : null;
 }
 const MEDAL = { gold: ["🥇", "Золотая"], silver: ["🥈", "Серебряная"], bronze: ["🥉", "Бронзовая"] };
-function updateMedals() {                       // запоминаем лучшие медали за главы
+function updateMedals(progress = pathProgress()) {                       // запоминаем лучшие медали за главы
   if (!course) return;
   const m = store.get("medals", {});
   const rank = { bronze: 1, silver: 2, gold: 3 };
   let won = null;                                 // новая (или лучшая, чем была) медаль
-  course.chapters.forEach(ch => { const md = chapterMedal(ch); if (md && (!m[ch.id] || rank[md] > rank[m[ch.id]])) { m[ch.id] = md; won = { type: md, ch: ch }; } });
-  store.set("medals", m);
+  course.chapters.forEach(ch => { const md = chapterMedal(ch, progress); if (md && (!m[ch.id] || rank[md] > rank[m[ch.id]])) { m[ch.id] = md; won = { type: md, ch: ch }; } });
+  if (won) store.set("medals", m);
   // медаль падает сверху, крутится, конфетти (anim.js)
   if (won && window.HAnim) setTimeout(() => HAnim.play("medal", { type: won.type, title: (won.ch.title || "Глава") + " — пройдена!",
     text: MEDAL[won.type][1] + " медаль — твоя!", onPeak: () => { if (typeof playSound === "function") playSound("finish"); } }).catch(() => {}), 500);
@@ -78,24 +85,26 @@ function autoIntro() {
 // (слова, которые игрок плохо запомнил, — review.js startGate). Только после него открывается следующий уровень
 // (после последнего — экзамен главы). Засчитано: "gate-<id уровня>" в done. Кто уже начал следующий уровень
 // до этого правила — его не запираем.
-function levelStarted(l) {
+function levelStarted(l, d = doneLessons()) {
   if (!l) return false;
-  const d = doneLessons(), parts = store.get("parts", {}) || {};
+  const parts = store.get("parts", {}) || {};
   return (l.lessons || []).some(id => d.includes(id) || parts[id] > 0) || !!store.get("quest_q-" + l.quest, false);
 }
-function gatePassed(ch, i) {
+function gatePassed(ch, i, done = doneLessons()) {
   const l = ch.levels[i];
-  return !l || doneLessons().includes("gate-" + l.id) || levelStarted(ch.levels[i + 1])
-    || (i === ch.levels.length - 1 && doneLessons().includes("exam-" + ch.id));
+  return !l || done.includes("gate-" + l.id) || levelStarted(ch.levels[i + 1], done)
+    || (i === ch.levels.length - 1 && done.includes("exam-" + ch.id));
 }
 // Какой уровень показывать: выбранный игроком, иначе первый ещё не пройденный (из готовых)
 // Уровень открыт, если пройден предыдущий И повторение после него (или включён режим тестировщика)
-function levelOpen(ch, i) { return testMode() || i === 0 || (levelDone(ch.levels[i - 1]) && gatePassed(ch, i - 1)); }
-function currentLevelIdx(ch) {
+function levelOpen(ch, i, progress = pathProgress()) {
+  return testMode() || i === 0 || (progress.completed(ch.levels[i - 1]) && gatePassed(ch, i - 1, progress.done));
+}
+function currentLevelIdx(ch, progress = pathProgress()) {
   const ready = ch.levels.map((l, i) => l.soon ? -1 : i).filter(i => i >= 0);
   const picked = store.get("level_" + ch.id, null);
-  if (picked !== null && ready.includes(picked) && levelOpen(ch, picked)) return picked;
-  const open = ready.find(i => !levelDone(ch.levels[i]) || !gatePassed(ch, i));
+  if (picked !== null && ready.includes(picked) && levelOpen(ch, picked, progress)) return picked;
+  const open = ready.find(i => !progress.completed(ch.levels[i]) || !gatePassed(ch, i, progress.done));
   return open !== undefined ? open : ready[ready.length - 1];
 }
 // Значок квеста: нарисованный подарок (places.js) или старая картинка-файл
@@ -107,14 +116,14 @@ function questIcon(img) {
 
 function renderPath() {
   const ch = course.chapters[0];                 // пока одна глава — A1
-  const lvlIdx = currentLevelIdx(ch);
+  const progress = pathProgress();
+  const { done, gold } = progress;
+  const lvlIdx = currentLevelIdx(ch, progress);
   const lvl = ch.levels[lvlIdx];
-  updateMedals();
-  const goldLevels = ch.levels.filter(levelGold).length;
+  updateMedals(progress);
+  const goldLevels = ch.levels.filter(progress.golden).length;
   const myMedal = store.get("medals", {})[ch.id];
-  const isGoldLvl = levelGold(lvl);
-  const done = doneLessons();
-  const gold = perfectLessons();
+  const isGoldLvl = progress.golden(lvl);
   const goldCount = lvl.lessons.filter(id => gold.includes(id)).length;
   const allDone = testMode() || lvl.lessons.every(id => done.includes(id));
   const questDone = store.get("quest_q-" + lvl.quest, false);
@@ -174,24 +183,24 @@ function renderPath() {
     ${testMode() && isQ2 ? `<button class="p-q2" id="p-q2" data-q="${lvl.quest}">🗂 Старый квест (видно только тестировщику)</button>` : ""}
     ${(window.reviewNeeded && (reviewNeeded(lvl.id) || reviewDoneN(lvl.id) > 0)) ? `<div class="p-review">
       <div class="p-review-h">🔁 Повторение после квеста <small>${reviewDoneN(lvl.id)} из ${reviewCount}</small></div>
-      <div class="p-review-row">${reviewTitles.map((t, k) => { const id = `rev-${lvl.id}-${k + 1}`, dn = doneLessons().includes(id);
+      <div class="p-review-row">${reviewTitles.map((t, k) => { const id = `rev-${lvl.id}-${k + 1}`, dn = done.includes(id);
         return `<button class="p-rev${dn ? " done" : ""}" data-rev="${k}"><b>${dn ? "✓" : k + 1}</b><span>${t}</span></button>`; }).join("")}</div></div>` : ""}
     ${(() => {                                                       // 🔁 Повторение уровня — между уровнями
-      if (!window.startGate || !(levelDone(lvl) || testMode())) return "";
-      const passed = doneLessons().includes("gate-" + lvl.id), weak = window.WordMarks ? Math.min(10, WordMarks.repeatList().length) : 0;
+      if (!window.startGate || !(progress.completed(lvl) || testMode())) return "";
+      const passed = done.includes("gate-" + lvl.id), weak = window.WordMarks ? Math.min(10, WordMarks.repeatList().length) : 0;
       const last = lvlIdx === ch.levels.length - 1, nextT = last ? "экзамен главы" : `уровень ${lvlIdx + 2}`;
-      const open = passed || gatePassed(ch, lvlIdx);
+      const open = passed || gatePassed(ch, lvlIdx, done);
       return `<button class="p-gate${open ? " done" : " cur"}" id="p-gate">${open ? "" : `<div class="p-start">Дальше</div>`}
         <span class="p-gate-ic">${passed ? "✓" : "🔁"}</span>
         <span class="p-gate-t"><b>Повторение уровня ${lvlIdx + 1}</b><small>${passed ? `Пройдено · ${nextT} открыт · можно ещё раз` : open ? "Можно повторить слова уровня"
           : `${weak ? `Слова, которые ты плохо ${g("{m:запомнил}{f:запомнила}")}: ${weak}` : "Повтори слова уровня"} — потом откроется ${nextT}`}</small></span></button>`;
     })()}
-    ${window.WordMarks && !(window.startGate && levelDone(lvl) && !gatePassed(ch, lvlIdx)) ? WordMarks.pathHTML() : ""}
+    ${window.WordMarks && !(window.startGate && progress.completed(lvl) && !gatePassed(ch, lvlIdx, done)) ? WordMarks.pathHTML() : ""}
     </div>
     <div class="p-lvl-list-title">Все уровни</div>
     ${ch.levels.map((l, i) => l.soon ? `<div class="p-soon"><b>Уровень ${i + 1} · ${l.title}</b><span>скоро</span></div>`
-      : `<button class="p-soon p-lvl-go${i === lvlIdx ? " sel" : ""}${levelOpen(ch, i) ? "" : " locked"}" data-lvl="${i}"><b>Уровень ${i + 1} · ${l.title}</b><span>${i === lvlIdx ? "сейчас" : levelGold(l) ? "🏅" : levelDone(l) ? "✓" : levelOpen(ch, i) ? "›" : "🔒"}</span></button>`).join("")}
-    ${(() => { const open = testMode() || (ch.levels.every(levelDone) && gatePassed(ch, ch.levels.length - 1)), passed = doneLessons().includes("exam-" + ch.id);
+      : `<button class="p-soon p-lvl-go${i === lvlIdx ? " sel" : ""}${levelOpen(ch, i, progress) ? "" : " locked"}" data-lvl="${i}"><b>Уровень ${i + 1} · ${l.title}</b><span>${i === lvlIdx ? "сейчас" : progress.golden(l) ? "🏅" : progress.completed(l) ? "✓" : levelOpen(ch, i, progress) ? "›" : "🔒"}</span></button>`).join("")}
+    ${(() => { const open = testMode() || (ch.levels.every(progress.completed) && gatePassed(ch, ch.levels.length - 1, done)), passed = done.includes("exam-" + ch.id);
       return `<button class="p-soon exam p-exam${open ? " open" : " locked"}" id="p-exam"><b>📝 ${ch.exam.title}</b><span>${passed ? "сдан ✓" : open ? "открыт — вперёд!" : `после ${ch.levels.length} уровней 🔒`}</span></button>`; })()}
     <div class="p-soon next"><b>Дальше — глава ${ch.next}</b><span>🔒</span></div>`;
 
