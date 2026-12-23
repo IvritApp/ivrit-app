@@ -13,13 +13,21 @@
   const norm = (he) => base(he).replace(/[?!.,״"׳']/g, "").trim();
   const normOld = (he) => base(he).replace(/[?!.,]/g, "").trim();
   const all = () => store.get(KEY, {});
-  const raw = (s, he) => { const k = norm(he); return k in s ? s[k] : s[normOld(he)]; };
+  const raw = (s, he) => {
+    const k = norm(he);
+    if (k in s) return s[k];
+    const old = normOld(he);
+    if (old in s) return s[old];
+    if (/[״"׳']/.test(old)) return undefined;
+    const alias = Object.keys(s).find(x => /[״"׳']/.test(x) && norm(x) === k);
+    return alias ? s[alias] : undefined;
+  };
   function readMark(s, w) { const v = raw(s, w.he); return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
   function get(w) { return readMark(all(), w); }
   function set(w, m) {
-    const s = all(), k = norm(w.he), ko = normOld(w.he);
+    const s = all(), k = norm(w.he);
     if (!k) return;
-    if (ko !== k) delete s[ko];                                   // старый ключ (с апострофом) — переезжает на новый
+    for (const key of Object.keys(s)) if (key !== k && norm(key) === k) delete s[key];                                   // старый ключ (с апострофом) — переезжает на новый
     if (m === "k") s[k] = "k";
     else if (m === "r") {
       // from — из какого урока слово (03.12: в других уроках подписываем «🔁 Повторяем: из урока …»)
@@ -32,7 +40,7 @@
   }
   const known = (w) => get(w) === "k";
   const repeat = (w) => get(w) === "r";
-  const repeats = (s) => Object.values(s).filter(v => v && v.m === "r" && v.he);
+  const repeats = (s) => Object.values(s).filter(v => v && v.m === "r" && v.he && readMark(s, v) === "r");
   function repeatList() { return repeats(all()); }
   // Снимок на одну сборку повторения. Следующий запуск заново читает отметки игрока.
   function snapshot() {
@@ -48,6 +56,99 @@
     store.set(KEY, s);
   }
 
+  // One policy for lessons, restored queues, retries, practice and reviews.
+  // Only whole tokens. Prefixes and function words need their own explicit mark.
+  const recentKey = "hirbis.sentenceHistory.v1";
+  let recent = {};
+  try { recent = JSON.parse(localStorage.getItem(recentKey) || "{}") || {}; } catch (_) {}
+  function record(p) {
+    if (!p || !p._extra && !p._target) return;
+    const id = norm(p.he), key = p._target || "_known";
+    recent[key] = (recent[key] || []).filter(x => x !== id).concat(id);
+    try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch (_) {}
+  }
+  function rotate(examples, key = "_known") {
+    const history = recent[key] || [];
+    return examples.slice().sort((a,b) => history.indexOf(norm(a.he)) - history.indexOf(norm(b.he)));
+  }
+  function sentences(target, examples) {
+    const key = norm(target.he), marks = snapshot(), out = [], seen = new Set();
+    if (!key || marks.known(target)) return out;
+    for (const p of examples) {
+      if (!p || !p.he || !p.ru) continue;
+      const id = norm(p.he).replace(/\s+/g, " ");
+      if (seen.has(id) || id === key || !(" " + id + " ").includes(" " + key + " ")) continue;
+      const rest = (" " + id + " ").replace(" " + key + " ", " ").trim();
+      if (!rest || !rest.split(/\s+/).every(he => marks.known({ he }))) continue;
+      seen.add(id); out.push(Object.assign({}, p, { _target: key }));
+    }
+    return rotate(out, key);
+  }
+  function validPhrase(p) {
+    if (!p || !p.he) return false;
+    const he = norm(p.he);
+    if (!he.includes(" ") && known(p)) return false;
+    if (p._target) return sentences({ he: p._target }, [p]).length > 0;
+    if (p._extra) return he.split(/\s+/).every(he => known({ he }));
+    return true;
+  }
+  function pool(l, pairs) {
+    const marks = snapshot(), he = new Set(), ru = new Set();
+    const words = pairs && (l.part === 0 || l.part === 1) ? l.words.slice(0, l.newCount) : l.words;
+    return words.filter(w => {
+      const key = norm(w.he);
+      if (marks.known(w) || he.has(key) || ru.has(w.ru)) return false;
+      he.add(key); ru.add(w.ru); return true;
+    });
+  }
+  function plan(l, exercises, fill = true) {
+    const marks = snapshot(), words = pool(l, false), cards = new Set();
+    const out = [];
+    for (const e of exercises) {
+      if (e.phrase != null) {
+        if (l.phrases && validPhrase(l.phrases[e.phrase])) out.push(e);
+      } else if (e.word != null) {
+        const w = l.words[e.word];
+        if (!w || marks.known(w)) continue;
+        if (words.length < 2 || !words.includes(w)) {
+          if (!cards.has(e.word)) out.push({ type: "card", word: e.word });
+          cards.add(e.word);
+        } else out.push(e);
+      } else if (e.type === "match_pairs" ? pool(l,true).length >= 2 :
+                 e.type === "blitz" ? words.length >= 4 : true) out.push(e);
+    }
+    if (fill && !out.some(e => e.type !== "phrase_card")) {
+      (l.phrases || []).forEach((p, phrase) => { if (out.length < 3 && validPhrase(p)) out.push({ type: "build_phrase", phrase }); });
+    }
+    return out;
+  }
+
+  function restoreWord() {
+    const marks = all();
+    const keys = Object.keys(marks).filter(he => marks[he] === "k");
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "background:var(--bg);color:var(--text);border:0;border-radius:18px;width:min(90vw,400px);max-height:75vh";
+    const close = document.createElement("button");
+    close.className = "btn ghost"; close.textContent = "Закрыть";
+    close.onclick = () => dialog.close();
+    dialog.appendChild(close);
+    const title = document.createElement("h3");
+    title.textContent = "Какое слово вернуть в уроки?";
+    dialog.appendChild(title);
+    keys.forEach(he => {
+      const b = document.createElement("button");
+      b.className = "btn ghost"; b.textContent = he; b.dir = "rtl";
+      b.onclick = () => {
+        set({ he }, ""); dialog.close();
+        showToast("Слово вернётся в задания");
+        showPath();
+      };
+      dialog.appendChild(b);
+    });
+    dialog.onclose = () => dialog.remove();
+    document.body.appendChild(dialog); dialog.showModal();
+  }
+
   // ---------- 1) карточка нового слова: «Уже знаю» ----------
   function wrapCard() {
     const orig = window.showWordCard;
@@ -55,7 +156,19 @@
     window.showWordCard = function (ex) {
       orig(ex);
       const w = lesson && lesson.words[ex.word], box = document.getElementById("cd-btns");
-      if (!w || !box || lesson.review || lesson.practice) return;
+      if (!w || !box) return;
+      const again = document.createElement("button");
+      again.className = "btn ghost wm-skip"; again.id = "cd-repeat";
+      again.textContent = "Ещё не запомнил" + g("{m:}{f:а}");
+      again.onclick = function () {
+        if (this.disabled) return;
+        box.querySelectorAll("button").forEach(x => x.disabled = true);
+        set(w, "r"); lesson._keepRepeat = lesson._keepRepeat || {};
+        lesson._keepRepeat[norm(w.he)] = true;
+        if (window.cardMicStop) cardMicStop();
+        goNext();
+      };
+      box.appendChild(again);
       const b = document.createElement("button");
       b.className = "btn ghost wm-skip"; b.id = "cd-skip";
       b.textContent = "Уже знаю — пропустить";
@@ -64,10 +177,7 @@
         if (this.disabled) return;
         box.querySelectorAll("button").forEach(x => x.disabled = true);   // и «Запомнил, дальше» тоже — иначе двойной goNext
         set(w, "k");
-        // задание с этим словом сразу за карточкой — тоже пропускаем (оно было бы слишком лёгким)
-        const nx = queue[step + 1];
-        if (nx && nx.type !== "card" && nx.word === ex.word && nx.type !== "match_pairs") queue.splice(step + 1, 1);
-        if (typeof showToast === "function") showToast("Отлично! Это слово не будем повторять ✓");
+        if (typeof showToast === "function") showToast("Слово останется в предложениях ✓");
         if (window.cardMicStop) cardMicStop();                          // 🎤 на карточке мог ещё слушать
         playSound("pop"); vibrate("light"); goNext();
       };
@@ -83,7 +193,7 @@
     Object.keys(l._missed || {}).forEach(i => { if (l.words && l.words[+i]) idx.add(+i); });   // ошибки в «парах» и блице (09.12)
     const seen = new Set();
     return [...idx].sort((a, b) => a - b).map(i => ({ i, w: l.words[i] }))
-      .filter(x => x.w && !seen.has(norm(x.w.he)) && seen.add(norm(x.w.he)));
+      .filter(x => x.w && !known(x.w) && !seen.has(norm(x.w.he)) && seen.add(norm(x.w.he)));
   }
   function finishBox(l, el) {
     if (!el || !l || String(l.id).startsWith("exam-")) return;
@@ -94,7 +204,8 @@
     // в «🔁 Повтори слова» слово без ошибки уходит из списка повторения (отметить снова можно кнопками ниже)
     // автоотметки — ОДИН раз за занятие (иначе «Готово» в окне снова перетирало выбор игрока — отзыв тестерши)
     if (!l._wmAuto) { l._wmAuto = true;
-      list.forEach(x => { if (missed[x.i]) set(x.w, "r");                                    // ошибка — «Повторить» (счётчик верных ответов — заново)
+      list.forEach(x => { if (l._keepRepeat && l._keepRepeat[norm(x.w.he)]) return;
+        if (missed[x.i]) set(x.w, "r");
         else if (l.id === "repeat" && repeat(x.w)) set(x.w, "");          // «🔁 Повтори слова» без ошибки — сразу из повтора
         else if (repeat(x.w) && !l.practice && !String(l.id).startsWith("exam-")) hit(x.w); }); }   // «Повторить» уходит после 2 верных ответов (в любом уроке)
     // 03.12 (мама-тестер: «в конце выдаёт слова, которые не учили»): слова этого урока — сверху, подмешанные повторения — отдельно
@@ -148,12 +259,6 @@
       requestAnimationFrame(() => w.classList.add("show"));
       w.querySelector("#wmSheetOk").onclick = () => {
         w.classList.remove("show"); setTimeout(() => w.remove(), 250);
-        // все слова урока уже «Запомнил» — оставшиеся части не нужны, урок засчитан
-        if (window.partsSkipIfKnown && partsSkipIfKnown(l)) {
-          if (typeof showToast === "function") showToast("Все слова урока запомнены — урок пройден! 🎉");
-          const nx = document.getElementById("finNext");
-          if (nx) { nx.textContent = "Дальше"; nx.onclick = () => showPath(); }
-        }
         res();
       };
     });
@@ -179,14 +284,14 @@
     Promise.all([get1(last), get1("a1-1-1")]).then(([d1, d2]) => {
       const have = new Set(ws.map(w => norm(w.he)));
       const pool = (d1.words || []).concat(d2.words || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
-      const pad = pool.filter(w => !have.has(norm(w.he)) && have.add(norm(w.he))).slice(0, Math.max(0, 6 - ws.length) + 3);
+      const pad = pool.filter(w => !known(w) && !have.has(norm(w.he)) && have.add(norm(w.he))).slice(0, Math.max(0, 6 - ws.length) + 3);
       const words = ws.concat(pad);
-      if (words.length < 4) { showToast("Не получилось собрать повторение — проверь интернет 😕"); return; }
+
       if (window.track) track("repeat_start");
       const T = ["choose_translation", "listen", "choose_hebrew"];
       const ex = [];
       ws.forEach((_, i) => ex.push({ type: T[i % 3], word: i }));
-      if (words.length >= 3) ex.push({ type: "match_pairs" });
+      if (ws.length >= 2) ex.push({ type: "match_pairs" });
       ws.forEach((_, i) => ex.push({ type: T[(i + 1) % 3], word: i }));
       startLesson({ id: "repeat", level: "A1", title: "🔁 Повтори слова", words, newCount: ws.length, phrases: [], exercises: ex, review: true });
     });
@@ -197,7 +302,7 @@
     return n ? `<button class="p-soon p-repeat" id="p-repeat"><b>🔁 Повтори слова</b><span>${n}</span></button>` : "";
   }
 
-  window.WordMarks = { get, set, known, repeat, repeatList, snapshot, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit };
+  window.WordMarks = { get, set, known, repeat, repeatList, snapshot, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit, pool, plan, restoreWord, sentences, record, rotate };
   wrapCard();
   window.addEventListener("DOMContentLoaded", wrapCard);
 })();

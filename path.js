@@ -196,6 +196,7 @@ function renderPath() {
           : `${weak ? `Слова, которые ты плохо ${g("{m:запомнил}{f:запомнила}")}: ${weak}` : "Повтори слова уровня"} — потом откроется ${nextT}`}</small></span></button>`;
     })()}
     ${window.WordMarks && !(window.startGate && progress.completed(lvl) && !gatePassed(ch, lvlIdx, done)) ? WordMarks.pathHTML() : ""}
+    ${window.WordMarks && Object.values(store.get("wordMarks", {})).includes("k") ? '<button class="p-soon" id="wm-restore">Вернуть слово в уроки</button>' : ""}
     </div>
     <div class="p-lvl-list-title">Все уровни</div>
     ${ch.levels.map((l, i) => l.soon ? `<div class="p-soon"><b>Уровень ${i + 1} · ${l.title}</b><span>скоро</span></div>`
@@ -238,6 +239,8 @@ function renderPath() {
   if (q2) q2.onclick = () => startQuest(q2.dataset.q);
   const rp = document.getElementById("p-repeat");                 // «🔁 Повтори слова» — слова, которые игрок отметил «повторить» (wordmarks.js)
   if (rp) rp.onclick = () => WordMarks.startRepeat();
+  const restore = document.getElementById("wm-restore");
+  if (restore) restore.onclick = WordMarks.restoreWord;
   const gt = document.getElementById("p-gate");                   // 🔁 Повторение уровня (review.js) — открывает следующий уровень
   if (gt) gt.onclick = () => startGate(lvl.id);
   const tb = document.getElementById("p-taxi");

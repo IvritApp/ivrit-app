@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612131938"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612232324"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -1691,7 +1691,7 @@ try {
 const V = "20261203b";
 const A = ["neutral", "talk", "blink", "happy", "oops"], AB = A.concat(["think", "wave", "point", "listen", "surprised"]);
 const HEROES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => "hero_m" + x).concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => "hero_f" + x));
-const CHARS = { david: AB, tzila: AB };
+const CHARS = { david: AB, tzila: AB, anabel: A };
 ["seller", "grocer", "driver", "neighbor", "waitress", "vendor", "doctor", "boss", "clerk", "landlord",
 "avi", "rina", "tova", "shlomo", "talia", "yosef", "irit", "batya", "moti", "igor"].concat(HEROES).forEach(id => { CHARS[id] = A; });
 const SIZE = { hibri: [600, 640] };
@@ -5581,7 +5581,10 @@ data.title = g(data.title);
 data.words = data.words.map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
 data.phrases = (data.phrases || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru), _raw: w._raw || (/\{[mf]:/.test(w.he + w.ru + (w.tr || "")) ? { he: w.he, tr: w.tr, ru: w.ru } : undefined) }));
 lesson = data;
-queue = [...lesson.exercises];
+queue = window.WordMarks ? WordMarks.plan(lesson, lesson.exercises) : [...lesson.exercises];
+if (!queue.length && (lesson.practice || lesson.review || lesson.exam)) {
+lessonSaveClear(); showPath(); showToast("Нет доступных заданий для повторения"); return;
+}
 if (window.track) track("lesson_start", lessonTag(lesson));
 if (window.Hearts) Hearts.render();
 const my = lesson;
@@ -5640,7 +5643,11 @@ function lessonTag(l) { return l ? String(l.id) + (l.part != null ? ".p" + (l.pa
 function showStep() {
 if (lessonView.hidden) return;
 document.body.classList.add("in-lesson");
-bar.style.width = (step / queue.length * 100) + "%";
+if (window.WordMarks && step < queue.length) {
+const tail = WordMarks.plan(lesson, queue.slice(step), step === 0);
+queue.splice(step, queue.length - step, ...tail);
+}
+bar.style.width = (step / Math.max(queue.length, 1) * 100) + "%";
 if (step >= queue.length) { showFinish(); return; }
 const ex = queue[step];
 lessonSaveNow();
@@ -5755,7 +5762,8 @@ vibrate("light"); if (btn._say) btn._say();
 }
 function distractors(word, n) {
 const seen = new Set([word.ru, word.he]), out = [];
-shuffle(lesson.words.filter(w => w !== word)).forEach(w => { if (out.length < n && !seen.has(w.ru) && !seen.has(w.he)) { seen.add(w.ru); seen.add(w.he); out.push(w); } });
+const pool = window.WordMarks ? WordMarks.pool(lesson, false) : lesson.words;
+shuffle(pool.filter(w => w !== word)).forEach(w => { if (out.length < n && !seen.has(w.ru) && !seen.has(w.he)) { seen.add(w.ru); seen.add(w.he); out.push(w); } });
 return out;
 }
 function showChooseTranslation(ex) {
@@ -5851,8 +5859,9 @@ box.after(nl);
 const cleanTok = (t) => t.replace(/[?!.,]/g, "");
 function showBuildPhrase(ex) {
 const ph = lesson.phrases[ex.phrase];
+if (window.WordMarks) WordMarks.record(ph);
 const target = ph.he.split(" ").map(cleanTok);
-const extraW = shuffle(lesson.words.filter(w => !w.he.includes(" ") && !target.includes(w.he))).slice(0, 2);
+const extraW = ph._extra || ph._target ? [] : shuffle(lesson.words.filter(w => !w.he.includes(" ") && !target.includes(w.he))).slice(0, 2);
 const extra = extraW.map(w => w.he);
 const tiles = shuffle([...target, ...extra]);
 const trOf = {};
@@ -5898,13 +5907,8 @@ checkAnswer(document.createElement("button"), ok, ex, ph);
 }
 }
 function showMatchPairs(ex) {
-const seen = new Set();
-const nPairs = lesson.part === 0 || lesson.part === 1 ? Math.max(2, Math.min(4, lesson.newCount || 4)) : 4;
-const kn = (w) => !!(window.WordMarks && !lesson.review && WordMarks.known(w));
-const cand = shuffle(lesson.words.slice(0, lesson.newCount || lesson.words.length))
-.concat(lesson.part === 0 || lesson.part === 1 ? [] : shuffle(lesson.words.slice()));
-const pairs = cand.filter(w => !kn(w)).concat(cand.filter(kn))
-.filter(w => !seen.has(w.ru) && !seen.has(w.he) && seen.add(w.ru) && seen.add(w.he)).slice(0, nPairs);
+const cand = window.WordMarks ? WordMarks.pool(lesson, true) : lesson.words.slice();
+const pairs = shuffle(cand).slice(0, 4);
 const miss = (w) => { const i = lesson.words.indexOf(w); if (i >= 0) (lesson._missed = lesson._missed || {})[i] = 1; };
 screen.innerHTML = hostHTML(TASK.match, "") + `
     <div class="match">
@@ -5948,9 +5952,7 @@ shuffle([...pairs]).forEach(w => mk(document.getElementById("mRu"), w, "ru"));
 }
 const BLITZ_SEC = 30;
 function showBlitz(ex) {
-const pool0 = lesson.words.filter((w, i, arr) => arr.findIndex(x => x.ru === w.ru) === i);
-const unk = pool0.filter(w => !(window.WordMarks && !lesson.review && WordMarks.known(w)));
-const pool = unk.length >= 4 ? unk : pool0;
+const pool = window.WordMarks ? WordMarks.pool(lesson, false) : lesson.words.slice();
 screen.innerHTML = hostHTML(TASK.blitz, `<div class="q-ru">Переводи слова на скорость</div>
       <div class="blitz-start"><button class="btn blue" id="blGo">Поехали! ⚡</button></div>`) + `<div id="blitz"></div>`;
 document.getElementById("blGo").onclick = () => {
@@ -6298,9 +6300,9 @@ let h = 2166136261;
 for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
 return h.toString(16).padStart(8, "0") + "-" + s.length;
 }
-const VOICE_F_IDS = new Set(["tzila", "talia", "rina", "irit", "tova", "batya", "waitress", "neighbor", "doctor", "clerk"]);
+const VOICE_F_IDS = new Set(["tzila", "anabel", "talia", "rina", "irit", "tova", "batya", "waitress", "neighbor", "doctor", "clerk"]);
 const VOICE_F_WORDS = new Set(["женщина", "продавщица", "хозяйка", "официантка", "регистратура", "врач", "сотрудница", "соседка",
-"учительница", "кассирша", "мама", "бабушка", "циля", "рина", "ирит", "това", "батья", "талия"]);
+"учительница", "кассирша", "мама", "бабушка", "циля", "анабель", "рина", "ирит", "това", "батья", "талия"]);
 function charVoice(id) { id = String(id || ""); return /^hero_f/.test(id) || VOICE_F_IDS.has(id) ? "f" : "m"; }
 function nameVoice(name) { return String(name || "").toLowerCase().split(/[^а-яё]+/).some(w => VOICE_F_WORDS.has(w)) ? "f" : "m"; }
 window.charVoice = charVoice; window.nameVoice = nameVoice;
@@ -8014,7 +8016,7 @@ try {
 (function () {
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 let DATA = null;
-const NAMES = { david: "Давид", tzila: "Циля" };
+const NAMES = { david: "Давид", tzila: "Циля", anabel: "Анабель" };
 const lineVoice = (f) => f.voice ? g(f.voice) : f.who && typeof charVoice === "function" ? charVoice(g(f.who)) : undefined;
 function load() {
 return DATA ? Promise.resolve(DATA) : fetch(`content/${COURSE_LANG}/scenes/scenes.json`).then(r => r.json()).then(j => (DATA = j.scenes || {}));
@@ -10929,17 +10931,16 @@ if (!lvl) throw new Error("no level");
 const { words, phrases } = await levelData(lvl);
 const weak = store.get("weak_q-" + lvl.quest, []);
 const WM = window.WordMarks && window.WordMarks.snapshot();
-const ordered = byMark(weakFirst(words, weak), WM);
+const ordered = byMark(weakFirst(words, weak), WM).filter(w => !WM || !WM.known(w));
 let ws, ps;
-const kn = (w) => !!(WM && WM.known(w));
 const half = Math.ceil(ordered.length / 2);
 if (k === 0) { ws = ordered.slice(0, Math.min(10, half)); ps = phrases.slice(0, 3); }
 else if (k === 1) { ws = ordered.slice(half, half + 10); ps = phrases.slice(3, 6); }
-else if (k === 2) { const u = ordered.filter(w => !kn(w)); ws = shuf(u).concat(shuf(ordered.filter(kn))).slice(0, 10); ps = shuf(phrases).slice(0, 3); }
+else if (k === 2) { ws = shuf(ordered).slice(0, 10); ps = shuf(phrases).slice(0, 3); }
 else { ws = ordered.slice(0, 10); ps = (weak.length ? weak : phrases).slice(-3); }
-if (ws.length < 6) { const rest = shuf(words.filter(w => !ws.includes(w))); ws = ws.concat(rest.filter(w => !kn(w)), rest.filter(kn)).slice(0, 8); }
-if (!ps.length) ps = phrases.slice(0, 2);
-const exs = EX.filter(([t, v]) => t !== "build_phrase" || v < ps.length).map(([t, v]) => {
+if (ws.length < 6) ws = ws.concat(shuf(ordered.filter(w => !ws.includes(w)))).slice(0, 8);
+if (!ps.length) ps = phrases.slice(0, 3);
+const exs = EX.filter(([t, v]) => t === "build_phrase" ? v < ps.length : ws.length > 0).map(([t, v]) => {
 const e = { type: t };
 if (t === "build_phrase") e.phrase = v; else if (v !== undefined) e.word = Math.min(v, ws.length - 1);
 return e;
@@ -10953,8 +10954,8 @@ if (!lvl) return showToast("Не получилось собрать повто�
 if (gateBusy) return;
 gateBusy = true;
 const fromPath = !document.getElementById("path").hidden;
-let words;
-try { words = (await levelData(lvl)).words; } catch (e) { words = []; } finally { gateBusy = false; }
+let words = [], phrases = [];
+try { ({ words, phrases } = await levelData(lvl)); } catch (e) { return showToast("Не удалось загрузить повторение"); } finally { gateBusy = false; }
 if (fromPath && document.getElementById("path").hidden) return;
 const WM = window.WordMarks && window.WordMarks.snapshot(), G = (s) => (typeof g === "function" ? g(s) : s);
 const norm = WM ? WM.norm : (s) => s;
@@ -10963,16 +10964,17 @@ const seen = new Set(), take = (w) => !seen.has(norm(w.he)) && seen.add(norm(w.h
 const weak = (WM ? WM.repeatList().slice(-10).reverse() : []).map(w => Object.assign(flat(w), { _rep: true })).filter(take);
 const pool = shuf(words).map(flat);
 const unk = pool.filter(w => !(WM && WM.known(w))).filter(take).slice(0, Math.max(0, 8 - weak.length));
-const pad = weak.length + unk.length >= 4 ? unk : unk.concat(pool.filter(w => WM && WM.known(w)).filter(take).slice(0, 4 - weak.length - unk.length));
-const ws = weak.concat(pad);
-if (ws.length < 4) return showToast("Не получилось собрать повторение — проверь интернет 😕");
+const ws = weak.concat(unk);
+const ps = shuf(phrases).slice(0, 3);
+if (!ws.length && !ps.length) return showToast("Нет доступных заданий для повторения");
 const T = ["choose_translation", "listen", "choose_hebrew"];
 const ex = ws.map((_, i) => ({ type: T[i % 3], word: i }));
-ex.push({ type: "match_pairs" });
+if (ws.length >= 2) ex.push({ type: "match_pairs" });
+ps.forEach((_, phrase) => ex.push({ type: "build_phrase", phrase }));
 weak.forEach((_, i) => ex.push({ type: T[(i + 1) % 3], word: i }));
 const n = course.chapters[0].levels.indexOf(lvl) + 1;
 if (window.track) track("repeat_start", "gate-" + levelId);
-startLesson({ id: "gate-" + levelId, level: "A1", title: `🔁 Повторение уровня ${n}`, words: ws, newCount: ws.length, phrases: [], exercises: ex, review: true });
+startLesson({ id: "gate-" + levelId, level: "A1", title: "🔁 Повторение уровня " + n, words: ws, newCount: ws.length, phrases: ps, exercises: ex, review: true });
 };
 window.reviewCount = N;
 window.reviewTitles = TITLES;
@@ -11051,7 +11053,12 @@ let data;
 try { data = await levelWords(lvl); } catch (e) { screen.textContent = "Не удалось загрузить слова 😕"; return; }
 if (k == null) { k = data.parts.findIndex((_, i) => !partDone(lvlId, i)); if (k < 0) k = 0; }
 const words = data.parts[k].map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
+if (window.WordMarks) {
+const marks = WordMarks.snapshot();
+for (let i = words.length - 1; i >= 0; i--) if (marks.known(words[i])) words.splice(i, 1);
+}
 S = { lvl, k, total: data.parts.length, words, queue: words.map((_, i) => i), learned: 0, again: {}, busy: false };
+if (!words.length) { finishPart(); return; }
 askTranslit(() => { renderShell(); nextCard(true); });
 };
 function renderShell() {
@@ -11066,7 +11073,7 @@ screen.innerHTML = `
       </div>`;
 }
 function progress() {
-bar.style.width = (S.learned / S.words.length * 100) + "%";
+bar.style.width = (S.learned / Math.max(1, S.words.length) * 100) + "%";
 const c = document.getElementById("cd-count");
 if (c) c.textContent = `Запомнено ${S.learned} из ${S.words.length}`;
 const deck = document.getElementById("cd-deck");
@@ -11092,6 +11099,7 @@ return `<div class="cd-card enter" id="cd-card" role="button" tabindex="0" aria-
     </div>`;
 }
 function nextCard(first) {
+while (S.queue.length && window.WordMarks && WordMarks.known(S.words[S.queue[0]])) S.queue.shift();
 progress();
 if (!S.queue.length) { finishPart(); return; }
 const w = S.words[S.queue[0]];
@@ -11153,6 +11161,7 @@ S.busy = true;
 const card = document.getElementById("cd-card");
 const i = S.queue.shift();
 if (know) {
+if (window.WordMarks) WordMarks.set(S.words[i], "k");
 S.learned++;
 vibrate("success"); playSound("right");
 if (window.HAnim && HAnim.sparkle) HAnim.sparkle(card, { count: 7 });
@@ -11196,6 +11205,7 @@ setTimeout(sayIt, 350);
 document.getElementById("cd-go").onclick = function () {
 if (this.disabled) return;
 document.querySelectorAll("#cd-btns button").forEach(x => x.disabled = true);
+if (window.WordMarks) WordMarks.set(w, "k");
 cardMicStop(); playSound("pop"); vibrate("light"); goNext();
 };
 };
@@ -11308,7 +11318,7 @@ screen.innerHTML = `
         <div class="cd-end-bird" id="cd-bird">${window.HAnim ? "" : `<img src="assets/udod.png" alt="Хибри">`}</div>
         <h2>${levelFirst ? "Все слова уровня — твои! 🎉" : `Часть ${k + 1} из ${total} готова!`}</h2>
         <p class="cd-end-sub">${levelFirst ? "Теперь эти слова встретятся в уроках. Урок 1 открыт!"
-: `${words.length} новых слов${hard ? ` · повторил${g("{m:}{f:а}")} ещё раз: ${hard}` : " · все с первого раза 💪"}`}</p>
+: !words.length ? "Все слова этой части уже знакомы" : `${words.length} новых слов${hard ? " · повторено: " + hard : " · все с первого раза 💪"}`}</p>
         <div class="cd-chips">${words.map((w, i) => `<span class="cd-chip" style="--i:${i}"><b dir="rtl">${w.he}</b>${w.ru}</span>`).join("")}</div>
         <div class="cd-end-btns">
           ${levelFirst ? `<button class="btn blue" id="cd-go">К урокам 🎯</button>`
@@ -11503,12 +11513,8 @@ function buildExercises(data, k) {
 const n = data.newCount || data.words.length;
 let fresh = Array.from({ length: n }, (_, i) => i);
 let old = Array.from({ length: data.words.length - n }, (_, i) => n + i);
-const fk = fresh.filter(i => !isKnown(data.words[i]));
-const oldAll = old;
+fresh = fresh.filter(i => !isKnown(data.words[i]));
 old = old.filter(i => !isKnown(data.words[i]));
-if (fk.length + old.length >= 3) fresh = fk;
-else if (fk.length + old.length) { const kn = fresh.filter(i => !fk.includes(i)).concat(oldAll.filter(i => !old.includes(i)));
-fresh = fk.concat(shuf(kn).slice(0, 3 - fk.length - old.length)); }
 const oldRep = old.filter(i => isRepeat(data.words[i]));
 const rep = (list) => { const s = shuf(list); return s.filter(i => isRepeat(data.words[i])).concat(s.filter(i => !isRepeat(data.words[i]))); };
 let bag = [];
@@ -11519,7 +11525,6 @@ if (fresh.length < 3) tail = shuf(old.filter(i => !oldRep.includes(i)));
 else if (!oldRep.length) tail = shuf(old).slice(0, 2);
 bag = shuf(oldRep).slice(0, 3).concat(rep(fresh), tail);
 }
-if (!bag.length) bag = shuf(Array.from({ length: n }, (_, i) => i));
 let i = bag.findIndex(x => x !== avoid);
 if (i < 0) i = 0;
 return bag.splice(i, 1)[0];
@@ -11533,8 +11538,8 @@ else { const e = { type: t, phrase: ph % phrases }; ph++; return e; }
 }
 if (t === "match_pairs" || t === "blitz") return { type: t };
 const w = nextWord(last); last = w;
-return { type: t, word: w };
-});
+return w == null ? null : { type: t, word: w };
+}).filter(Boolean);
 }
 window.partsDoneOf = function (id, total) {
 if (doneLessons().includes(id)) return total;
@@ -11551,10 +11556,9 @@ const isKnown = (w) => !!(window.WordMarks && w && WordMarks.known(w));
 const isRepeat = (w) => !!(window.WordMarks && w && WordMarks.repeat(w));
 function introExercises(data, from, to) {
 const out = [];
-let idx = Array.from({ length: to - from }, (_, j) => from + j);
+const idx = Array.from({ length: to - from }, (_, j) => from + j);
 const unknown = idx.filter(i => !isKnown(data.words[i]));
-if (unknown.length) idx = unknown;
-for (const i of idx) {
+for (const i of unknown) {
 out.push({ type: "card", word: i });
 out.push({ type: (i - from) % 2 ? "listen" : "choose_translation", word: i });
 }
@@ -11581,8 +11585,7 @@ data.newCount = n;
 }
 else if (k >= 3) data.exercises = buildExercises(data, k - 2);
 if (k === 2) {
-const keep = data.exercises.filter(e => e.word == null || !isKnown(data.words[e.word]));
-if (keep.length >= 2) data.exercises = keep;
+data.exercises = data.exercises.filter(e => e.word == null || !isKnown(data.words[e.word]));
 }
 if (window.WordMarks && WordMarks.repeatFor) {
 const addRep = (wi, j) => {
@@ -11605,6 +11608,7 @@ addRep(data.words.length - 1, j++);
 }
 data.part = k; data.partsTotal = total;
 const run = () => {
+if (window.WordMarks) data.exercises = WordMarks.plan(data, data.exercises);
 const phSeen = store.get("phrasesSeen", []), phHere = new Set();
 for (let i = 0; i < data.exercises.length; i++) {
 const e = data.exercises[i];
@@ -11626,10 +11630,10 @@ data.words.push({ he: v.he, tr: v.tr, ru: v.ru, audio: v.audio, _old: true, _fro
 data.exercises.splice(Math.min(data.exercises.length, 2 + j * 4), 0, { type: j % 2 ? "choose_hebrew" : "listen", word: data.words.length - 1 });
 });
 }));
-extras.push(cut(knownPhrases(id, k <= 1 ? 2 : 3, data.phrases)).then(list => {
+extras.push(cut(knownPhrases(id, k <= 1 ? 3 : 4, data.phrases, data.exercises)).then(list => {
 data.phrases = data.phrases || [];
 list.forEach((p, j) => {
-data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true, _from: p._from });
+data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _target: p._target, _extra: true, _old: !!p._from, _from: p._from });
 const mp = data.exercises.findIndex(e => e.type === "match_pairs");
 const at = k <= 1 ? (mp >= 0 ? mp : data.exercises.length) : Math.min(data.exercises.length, Math.round(data.exercises.length * (j + 1) / (list.length + 1)));
 data.exercises.splice(at, 0, { type: "build_phrase", phrase: data.phrases.length - 1 });
@@ -11652,29 +11656,36 @@ if (pool.length) { out.push(Object.assign({}, pool[0], { _from: g(l.title || "")
 return out;
 });
 }
-function knownPhrases(cur, n, curPhrases) {
-const marks = store.get("wordMarks", {});
+function knownPhrases(cur, n, curPhrases = [], exercises = []) {
+if (!window.WordMarks) return Promise.resolve([]);
+const marks = WordMarks.snapshot();
 const clean = (he) => strip(g(he || "")).replace(/[?!.,״"׳']/g, "").replace(/\s+/g, " ").trim();
-const keysOf = (ok) => Object.keys(marks).filter(k => ok(marks[k])).map(clean).filter(Boolean);
-const matcher = (keys) => { const one = new Set(keys.filter(k => !k.includes(" "))), many = keys.filter(k => k.includes(" "));
-return (he) => { const s = clean(he);
-return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); }; };
-const hasKnown = matcher(keysOf(v => v === "k"));
-const hasRep = matcher(keysOf(v => v && v.m === "r"));
-const here = new Set((curPhrases || []).map(p => clean(p.he)));
+const here = new Set(exercises.filter(e => e.type === "build_phrase" && curPhrases[e.phrase])
+.map(e => clean(curPhrases[e.phrase].he)));
 const lv = (x) => +(String(x).split("-")[1] || 0), L = lv(cur);
 const near = (x) => lv(x) === L ? 0 : lv(x) === L - 1 ? 1 : 2;
-const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)).sort((a, b) => near(a) - near(b)).slice(0, 8);
-if (!ids.length) return Promise.resolve([]);
+const completed = doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)
+.sort((a, b) => near(a) - near(b));
+const ids = completed.filter((id, i) => i < 8 || cache[id]);
 const short = (p) => clean(p.he).split(" ").length <= 5;
 return Promise.all(ids.map(x => getLesson(x).catch(() => null))).then(ls => {
-const out = [], per = {};
-const test = [hasRep, hasKnown, () => true];
-for (const pass of [0, 1, 2]) for (const round of [0, 1]) for (let i = 0; i < ls.length; i++) {
-const l = ls[i];
-if (!l || out.length >= n || (per[i] || 0) > round || (pass === 2 && near(ids[i]) === 2)) continue;
-const p = shuf(l.phrases || []).find(p => p && p.he && short(p) && !here.has(clean(p.he)) && test[pass](p.he));
-if (p) { out.push(Object.assign({}, p, { _from: g(l.title || "") })); here.add(clean(p.he)); per[i] = (per[i] || 0) + 1; }
+const out = [], candidates = curPhrases.filter(short);
+for (const l of ls) if (l) for (const p of l.phrases || []) {
+if (p.he && short(p)) candidates.push(Object.assign({}, p, { _from: g(l.title || "") }));
+}
+for (const w of marks.repeatList().reverse()) {
+if (out.length >= n) break;
+const generated = window.generatePractice ? window.generatePractice(w) : [];
+const p = WordMarks.sentences(w, candidates.concat(generated))
+.find(p => !here.has(clean(p.he)));
+if (p) { out.push(p); here.add(clean(p.he)); }
+}
+for (const p of WordMarks.rotate(candidates)) {
+if (out.length >= n) break;
+const id = clean(p.he);
+if (!here.has(id) && id.includes(" ") && id.split(" ").every(he => marks.known({ he }))) {
+out.push(p); here.add(id);
+}
 }
 return out;
 });
@@ -11703,25 +11714,12 @@ w._done = () => { if (!w.isConnected) return; store.set("tipsSeen", seen.concat(
 w.querySelector(".tip-go").onclick = () => w._done();
 }).catch(() => go());
 }
-window.partsSkipIfKnown = function (lessonData) {
-if (!lessonData || !lessonData.partsTotal || !(lessonData.part >= 1) || !window.WordMarks) return false;
-const id = lessonData.id, total = lessonData.partsTotal;
-if (partsDoneOf(id, total) >= total) return false;
-const fresh = lessonData.words.slice(0, lessonData.newCount || lessonData.words.length);
-if (!fresh.length || !fresh.every(w => WordMarks.known(w))) return false;
-setPartsDone(id, total); markDone(id);
-return true;
-};
 window.finishLessonPart = function (lessonData, perfect) {
 const id = lessonData.id, k = lessonData.part, total = lessonData.partsTotal;
 const before = partsDoneOf(id, total);
 if (k + 1 > before) setPartsDone(id, k + 1);
 const pp = store.get("partsPlayed", {}) || {};
 if (!(pp[id] >= k + 1)) { pp[id] = k + 1; store.set("partsPlayed", pp); }
-if (k >= 1 && window.WordMarks) {
-const fresh = lessonData.words.slice(0, lessonData.newCount || lessonData.words.length);
-if (fresh.length && fresh.every(w => WordMarks.known(w))) setPartsDone(id, total);
-}
 const allGold = perfect ? markPartGold(id, k, total) : false;
 const nowDone = partsDoneOf(id, total) >= total;
 if (nowDone) markDone(id);
@@ -11832,13 +11830,21 @@ const base = (he) => String(typeof g === "function" ? g(he || "") : he || "").re
 const norm = (he) => base(he).replace(/[?!.,״"׳']/g, "").trim();
 const normOld = (he) => base(he).replace(/[?!.,]/g, "").trim();
 const all = () => store.get(KEY, {});
-const raw = (s, he) => { const k = norm(he); return k in s ? s[k] : s[normOld(he)]; };
+const raw = (s, he) => {
+const k = norm(he);
+if (k in s) return s[k];
+const old = normOld(he);
+if (old in s) return s[old];
+if (/[״"׳']/.test(old)) return undefined;
+const alias = Object.keys(s).find(x => /[״"׳']/.test(x) && norm(x) === k);
+return alias ? s[alias] : undefined;
+};
 function readMark(s, w) { const v = raw(s, w.he); return v === "k" ? "k" : v && v.m === "r" ? "r" : ""; }
 function get(w) { return readMark(all(), w); }
 function set(w, m) {
-const s = all(), k = norm(w.he), ko = normOld(w.he);
+const s = all(), k = norm(w.he);
 if (!k) return;
-if (ko !== k) delete s[ko];
+for (const key of Object.keys(s)) if (key !== k && norm(key) === k) delete s[key];
 if (m === "k") s[k] = "k";
 else if (m === "r") {
 const old = s[k] && s[k].from, cur = typeof lesson !== "undefined" && lesson && !lesson.review && !lesson.practice && !w._rep && !w._old ? lesson.title : "";
@@ -11849,7 +11855,7 @@ store.set(KEY, s);
 }
 const known = (w) => get(w) === "k";
 const repeat = (w) => get(w) === "r";
-const repeats = (s) => Object.values(s).filter(v => v && v.m === "r" && v.he);
+const repeats = (s) => Object.values(s).filter(v => v && v.m === "r" && v.he && readMark(s, v) === "r");
 function repeatList() { return repeats(all()); }
 function snapshot() {
 const s = all();
@@ -11862,13 +11868,114 @@ if ((v.ok || 0) + 1 >= 2) { delete s[k]; delete s[normOld(w.he)]; }
 else { delete s[normOld(w.he)]; s[k] = Object.assign({}, v, { ok: (v.ok || 0) + 1 }); }
 store.set(KEY, s);
 }
+const recentKey = "hirbis.sentenceHistory.v1";
+let recent = {};
+try { recent = JSON.parse(localStorage.getItem(recentKey) || "{}") || {}; } catch (_) {}
+function record(p) {
+if (!p || !p._extra && !p._target) return;
+const id = norm(p.he), key = p._target || "_known";
+recent[key] = (recent[key] || []).filter(x => x !== id).concat(id);
+try { localStorage.setItem(recentKey, JSON.stringify(recent)); } catch (_) {}
+}
+function rotate(examples, key = "_known") {
+const history = recent[key] || [];
+return examples.slice().sort((a,b) => history.indexOf(norm(a.he)) - history.indexOf(norm(b.he)));
+}
+function sentences(target, examples) {
+const key = norm(target.he), marks = snapshot(), out = [], seen = new Set();
+if (!key || marks.known(target)) return out;
+for (const p of examples) {
+if (!p || !p.he || !p.ru) continue;
+const id = norm(p.he).replace(/\s+/g, " ");
+if (seen.has(id) || id === key || !(" " + id + " ").includes(" " + key + " ")) continue;
+const rest = (" " + id + " ").replace(" " + key + " ", " ").trim();
+if (!rest || !rest.split(/\s+/).every(he => marks.known({ he }))) continue;
+seen.add(id); out.push(Object.assign({}, p, { _target: key }));
+}
+return rotate(out, key);
+}
+function validPhrase(p) {
+if (!p || !p.he) return false;
+const he = norm(p.he);
+if (!he.includes(" ") && known(p)) return false;
+if (p._target) return sentences({ he: p._target }, [p]).length > 0;
+if (p._extra) return he.split(/\s+/).every(he => known({ he }));
+return true;
+}
+function pool(l, pairs) {
+const marks = snapshot(), he = new Set(), ru = new Set();
+const words = pairs && (l.part === 0 || l.part === 1) ? l.words.slice(0, l.newCount) : l.words;
+return words.filter(w => {
+const key = norm(w.he);
+if (marks.known(w) || he.has(key) || ru.has(w.ru)) return false;
+he.add(key); ru.add(w.ru); return true;
+});
+}
+function plan(l, exercises, fill = true) {
+const marks = snapshot(), words = pool(l, false), cards = new Set();
+const out = [];
+for (const e of exercises) {
+if (e.phrase != null) {
+if (l.phrases && validPhrase(l.phrases[e.phrase])) out.push(e);
+} else if (e.word != null) {
+const w = l.words[e.word];
+if (!w || marks.known(w)) continue;
+if (words.length < 2 || !words.includes(w)) {
+if (!cards.has(e.word)) out.push({ type: "card", word: e.word });
+cards.add(e.word);
+} else out.push(e);
+} else if (e.type === "match_pairs" ? pool(l,true).length >= 2 :
+e.type === "blitz" ? words.length >= 4 : true) out.push(e);
+}
+if (fill && !out.some(e => e.type !== "phrase_card")) {
+(l.phrases || []).forEach((p, phrase) => { if (out.length < 3 && validPhrase(p)) out.push({ type: "build_phrase", phrase }); });
+}
+return out;
+}
+function restoreWord() {
+const marks = all();
+const keys = Object.keys(marks).filter(he => marks[he] === "k");
+const dialog = document.createElement("dialog");
+dialog.style.cssText = "background:var(--bg);color:var(--text);border:0;border-radius:18px;width:min(90vw,400px);max-height:75vh";
+const close = document.createElement("button");
+close.className = "btn ghost"; close.textContent = "Закрыть";
+close.onclick = () => dialog.close();
+dialog.appendChild(close);
+const title = document.createElement("h3");
+title.textContent = "Какое слово вернуть в уроки?";
+dialog.appendChild(title);
+keys.forEach(he => {
+const b = document.createElement("button");
+b.className = "btn ghost"; b.textContent = he; b.dir = "rtl";
+b.onclick = () => {
+set({ he }, ""); dialog.close();
+showToast("Слово вернётся в задания");
+showPath();
+};
+dialog.appendChild(b);
+});
+dialog.onclose = () => dialog.remove();
+document.body.appendChild(dialog); dialog.showModal();
+}
 function wrapCard() {
 const orig = window.showWordCard;
 if (!orig || orig._wm) return;
 window.showWordCard = function (ex) {
 orig(ex);
 const w = lesson && lesson.words[ex.word], box = document.getElementById("cd-btns");
-if (!w || !box || lesson.review || lesson.practice) return;
+if (!w || !box) return;
+const again = document.createElement("button");
+again.className = "btn ghost wm-skip"; again.id = "cd-repeat";
+again.textContent = "Ещё не запомнил" + g("{m:}{f:а}");
+again.onclick = function () {
+if (this.disabled) return;
+box.querySelectorAll("button").forEach(x => x.disabled = true);
+set(w, "r"); lesson._keepRepeat = lesson._keepRepeat || {};
+lesson._keepRepeat[norm(w.he)] = true;
+if (window.cardMicStop) cardMicStop();
+goNext();
+};
+box.appendChild(again);
 const b = document.createElement("button");
 b.className = "btn ghost wm-skip"; b.id = "cd-skip";
 b.textContent = "Уже знаю — пропустить";
@@ -11877,9 +11984,7 @@ b.onclick = function () {
 if (this.disabled) return;
 box.querySelectorAll("button").forEach(x => x.disabled = true);
 set(w, "k");
-const nx = queue[step + 1];
-if (nx && nx.type !== "card" && nx.word === ex.word && nx.type !== "match_pairs") queue.splice(step + 1, 1);
-if (typeof showToast === "function") showToast("Отлично! Это слово не будем повторять ✓");
+if (typeof showToast === "function") showToast("Слово останется в предложениях ✓");
 if (window.cardMicStop) cardMicStop();
 playSound("pop"); vibrate("light"); goNext();
 };
@@ -11892,7 +11997,7 @@ const idx = new Set();
 Object.keys(l._missed || {}).forEach(i => { if (l.words && l.words[+i]) idx.add(+i); });
 const seen = new Set();
 return [...idx].sort((a, b) => a - b).map(i => ({ i, w: l.words[i] }))
-.filter(x => x.w && !seen.has(norm(x.w.he)) && seen.add(norm(x.w.he)));
+.filter(x => x.w && !known(x.w) && !seen.has(norm(x.w.he)) && seen.add(norm(x.w.he)));
 }
 function finishBox(l, el) {
 if (!el || !l || String(l.id).startsWith("exam-")) return;
@@ -11900,7 +12005,8 @@ const list = lessonWords(l);
 if (!list.length) return;
 const missed = l._missed || {};
 if (!l._wmAuto) { l._wmAuto = true;
-list.forEach(x => { if (missed[x.i]) set(x.w, "r");
+list.forEach(x => { if (l._keepRepeat && l._keepRepeat[norm(x.w.he)]) return;
+if (missed[x.i]) set(x.w, "r");
 else if (l.id === "repeat" && repeat(x.w)) set(x.w, "");
 else if (repeat(x.w) && !l.practice && !String(l.id).startsWith("exam-")) hit(x.w); }); }
 const isRep = (x) => x.w._rep || x.w._old;
@@ -11950,11 +12056,6 @@ finishBox(l, w.querySelector("#wmSheetBox"));
 requestAnimationFrame(() => w.classList.add("show"));
 w.querySelector("#wmSheetOk").onclick = () => {
 w.classList.remove("show"); setTimeout(() => w.remove(), 250);
-if (window.partsSkipIfKnown && partsSkipIfKnown(l)) {
-if (typeof showToast === "function") showToast("Все слова урока запомнены — урок пройден! 🎉");
-const nx = document.getElementById("finNext");
-if (nx) { nx.textContent = "Дальше"; nx.onclick = () => showPath(); }
-}
 res();
 };
 });
@@ -11975,14 +12076,13 @@ const get1 = (id) => getLesson(id).catch(() => ({ words: [] }));
 Promise.all([get1(last), get1("a1-1-1")]).then(([d1, d2]) => {
 const have = new Set(ws.map(w => norm(w.he)));
 const pool = (d1.words || []).concat(d2.words || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
-const pad = pool.filter(w => !have.has(norm(w.he)) && have.add(norm(w.he))).slice(0, Math.max(0, 6 - ws.length) + 3);
+const pad = pool.filter(w => !known(w) && !have.has(norm(w.he)) && have.add(norm(w.he))).slice(0, Math.max(0, 6 - ws.length) + 3);
 const words = ws.concat(pad);
-if (words.length < 4) { showToast("Не получилось собрать повторение — проверь интернет 😕"); return; }
 if (window.track) track("repeat_start");
 const T = ["choose_translation", "listen", "choose_hebrew"];
 const ex = [];
 ws.forEach((_, i) => ex.push({ type: T[i % 3], word: i }));
-if (words.length >= 3) ex.push({ type: "match_pairs" });
+if (ws.length >= 2) ex.push({ type: "match_pairs" });
 ws.forEach((_, i) => ex.push({ type: T[(i + 1) % 3], word: i }));
 startLesson({ id: "repeat", level: "A1", title: "🔁 Повтори слова", words, newCount: ws.length, phrases: [], exercises: ex, review: true });
 });
@@ -11991,7 +12091,7 @@ function pathHTML() {
 const n = repeatList().length;
 return n ? `<button class="p-soon p-repeat" id="p-repeat"><b>🔁 Повтори слова</b><span>${n}</span></button>` : "";
 }
-window.WordMarks = { get, set, known, repeat, repeatList, snapshot, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit };
+window.WordMarks = { get, set, known, repeat, repeatList, snapshot, finishBox, startRepeat, pathHTML, norm, askSheet, repeatFor, hit, pool, plan, restoreWord, sentences, record, rotate };
 wrapCard();
 window.addEventListener("DOMContentLoaded", wrapCard);
 })();
@@ -14326,6 +14426,7 @@ return `<button class="p-gate${open ? " done" : " cur"}" id="p-gate">${open ? ""
 : `${weak ? `Слова, которые ты плохо ${g("{m:запомнил}{f:запомнила}")}: ${weak}` : "Повтори слова уровня"} — потом откроется ${nextT}`}</small></span></button>`;
 })()}
     ${window.WordMarks && !(window.startGate && progress.completed(lvl) && !gatePassed(ch, lvlIdx, done)) ? WordMarks.pathHTML() : ""}
+    ${window.WordMarks && Object.values(store.get("wordMarks", {})).includes("k") ? '<button class="p-soon" id="wm-restore">Вернуть слово в уроки</button>' : ""}
     </div>
     <div class="p-lvl-list-title">Все уровни</div>
     ${ch.levels.map((l, i) => l.soon ? `<div class="p-soon"><b>Уровень ${i + 1} · ${l.title}</b><span>скоро</span></div>`
@@ -14362,6 +14463,8 @@ const q2 = document.getElementById("p-q2");
 if (q2) q2.onclick = () => startQuest(q2.dataset.q);
 const rp = document.getElementById("p-repeat");
 if (rp) rp.onclick = () => WordMarks.startRepeat();
+const restore = document.getElementById("wm-restore");
+if (restore) restore.onclick = WordMarks.restoreWord;
 const gt = document.getElementById("p-gate");
 if (gt) gt.onclick = () => startGate(lvl.id);
 const tb = document.getElementById("p-taxi");

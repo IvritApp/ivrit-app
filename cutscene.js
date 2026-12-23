@@ -9,7 +9,7 @@
 (function () {
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   let DATA = null;
-  const NAMES = { david: "Давид", tzila: "Циля" };
+  const NAMES = { david: "Давид", tzila: "Циля", anabel: "Анабель" };
   // 04.12: реплику говорит голос того, кто говорит (who = id персонажа; "voice" у кадра — явно); без who — голос игрока
   const lineVoice = (f) => f.voice ? g(f.voice) : f.who && typeof charVoice === "function" ? charVoice(g(f.who)) : undefined;
 

@@ -17,7 +17,7 @@
   // 22.11: 3D отменено («слишком нейросетевое», резерв — Desktop\Клод\Project\ivrit-app\Картинки 3D (резерв)).
   // Теперь плоский стиль «B»: пока только Давид и Циля, лист A (лист B Codex нарисовал неверно — ждём переделку, тогда A → AB).
   // ХИБРИ СЮДА НЕ ДОБАВЛЯТЬ: он остаётся рисованным SVG из anim.js (решение владельца). Герои — когда нарисуют (CHARS[h] = A).
-  const CHARS = { david: AB, tzila: AB };
+  const CHARS = { david: AB, tzila: AB, anabel: A };
   // 23.11: люди квестов (Codex, плоский стиль, лист A) — для новых квестов quest2.js ("npc" в content/he/quests2/*.json)
   ["seller", "grocer", "driver", "neighbor", "waitress", "vendor", "doctor", "boss", "clerk", "landlord",
    "avi", "rina", "tova", "shlomo", "talia", "yosef", "irit", "batya", "moti", "igor"].concat(HEROES).forEach(id => { CHARS[id] = A; });   // + семьи Давида и Цили + 20 героев игрока

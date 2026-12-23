@@ -45,16 +45,8 @@
     const n = data.newCount || data.words.length;
     let fresh = Array.from({ length: n }, (_, i) => i);
     let old = Array.from({ length: data.words.length - n }, (_, i) => n + i);
-    // 22.11: «уже знаю» — не гоняем (если осталось хотя бы 3 слова); «повторить» — первыми, и слова прошлых уроков с 🔁 — всегда
-    // 09.12 (мама-тестер: «запомненные опять даёт»): «Запомнил» не гоняем, даже если незнакомых осталось 1–2 (было — только при ≥3);
-    // не хватает — добираем словами-повторениями урока (после newCount); всё «Запомнил» — тогда уж все
-    const fk = fresh.filter(i => !isKnown(data.words[i]));
-    const oldAll = old;
+    fresh = fresh.filter(i => !isKnown(data.words[i]));
     old = old.filter(i => !isKnown(data.words[i]));
-    if (fk.length + old.length >= 3) fresh = fk;
-    // незнакомых меньше 3 — одно слово гонялось бы 5 раз подряд (критик 09.12): добираем «Запомнил» до 3 разных слов
-    else if (fk.length + old.length) { const kn = fresh.filter(i => !fk.includes(i)).concat(oldAll.filter(i => !old.includes(i)));
-      fresh = fk.concat(shuf(kn).slice(0, 3 - fk.length - old.length)); }
     const oldRep = old.filter(i => isRepeat(data.words[i]));
     const rep = (list) => { const s = shuf(list); return s.filter(i => isRepeat(data.words[i])).concat(s.filter(i => !isRepeat(data.words[i]))); };
     // каждая часть начинает с других слов; с 3-й части иногда попадаются слова прошлых уроков
@@ -68,7 +60,6 @@
         else if (!oldRep.length) tail = shuf(old).slice(0, 2);                       // как раньше: пара слов-повторений урока
         bag = shuf(oldRep).slice(0, 3).concat(rep(fresh), tail);
       }
-      if (!bag.length) bag = shuf(Array.from({ length: n }, (_, i) => i));
       let i = bag.findIndex(x => x !== avoid);
       if (i < 0) i = 0;
       return bag.splice(i, 1)[0];
@@ -82,8 +73,8 @@
       }
       if (t === "match_pairs" || t === "blitz") return { type: t };
       const w = nextWord(last); last = w;
-      return { type: t, word: w };
-    });
+      return w == null ? null : { type: t, word: w };
+    }).filter(Boolean);
   }
 
   // ---------- прогресс ----------
@@ -100,15 +91,14 @@
   }
 
   // Знакомство с новыми словами: КАРТОЧКА слова → сразу простое задание с ним (ведём за руку)
-  // 22.11: слова, которые игрок отметил «уже знаю» (wordmarks.js), в знакомстве пропускаем (если «знаю» все слова — показываем все карточки)
+  // 22.11: слова, которые игрок отметил «уже знаю» (wordmarks.js), в знакомстве пропускаем (при пустом списке остаются фразы)
   const isKnown = (w) => !!(window.WordMarks && w && WordMarks.known(w));
   const isRepeat = (w) => !!(window.WordMarks && w && WordMarks.repeat(w));
   function introExercises(data, from, to) {
     const out = [];
-    let idx = Array.from({ length: to - from }, (_, j) => from + j);
+    const idx = Array.from({ length: to - from }, (_, j) => from + j);
     const unknown = idx.filter(i => !isKnown(data.words[i]));
-    if (unknown.length) idx = unknown;
-    for (const i of idx) {
+    for (const i of unknown) {
       out.push({ type: "card", word: i });
       out.push({ type: (i - from) % 2 ? "listen" : "choose_translation", word: i });
     }
@@ -140,11 +130,9 @@
         data.newCount = n;
       }
       else if (k >= 3) data.exercises = buildExercises(data, k - 2);
-      // 23.11 (отзыв тестера): в части 3 (задания из файла) тоже не гоняем слова «Запомнил» — если останется хоть 2 задания со словами
+      // 23.11 (отзыв тестера): в части 3 (задания из файла) тоже не гоняем слова «Запомнил»
       if (k === 2) {
-        const keep = data.exercises.filter(e => e.word == null || !isKnown(data.words[e.word]));
-        // 03.12 — было ≥4; 09.12 (мама: «отмечаю „запомнила“, а он всё равно даёт») — хватит и 2 любых заданий (фразы тоже)
-        if (keep.length >= 2) data.exercises = keep;
+        data.exercises = data.exercises.filter(e => e.word == null || !isKnown(data.words[e.word]));
       }
       // слова «🔁 Повторить» из прошлых уроков переезжают сюда: до 4 штук, по заданию на каждое (вперемешку)
       if (window.WordMarks && WordMarks.repeatFor) {
@@ -176,6 +164,7 @@
       // 23.11 (аудит новичка): перед первой «Собери фразу» с новой фразой — карточка «💬 Новая фраза» (один раз на фразу).
       // Вставляем ПОСЛЕ слов прошлых уроков — чтобы чужое слово не встало между карточкой фразы и её заданием.
       const run = () => {
+        if (window.WordMarks) data.exercises = WordMarks.plan(data, data.exercises);
         const phSeen = store.get("phrasesSeen", []), phHere = new Set();
         for (let i = 0; i < data.exercises.length; i++) {
           const e = data.exercises[i];
@@ -204,11 +193,11 @@
       // 01.12 (владелец): слова «Запомнил» отдельно больше не спрашиваем, но они ЖИВУТ В ПРЕДЛОЖЕНИЯХ —
       // с 3-й части 1–2 «Собери фразу» из пройденных уроков, где есть запомненное слово
       // 03.12 (мама-тестер: «больше коротких предложений из выученных слов»): часть 1–2 — 1 фраза, часть 3 — 2, дальше — 3
-      // 09.12 (мама: «конечно, там мало»): часть 1–2 — 2 фразы, дальше — 3
-      extras.push(cut(knownPhrases(id, k <= 1 ? 2 : 3, data.phrases)).then(list => {
+      // До трёх дополнительных сборок при знакомстве, затем до четырёх.
+      extras.push(cut(knownPhrases(id, k <= 1 ? 3 : 4, data.phrases, data.exercises)).then(list => {
         data.phrases = data.phrases || [];
         list.forEach((p, j) => {
-          data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _old: true, _from: p._from });
+          data.phrases.push({ he: p.he, tr: p.tr, ru: p.ru, audio: p.audio, _target: p._target, _extra: true, _old: !!p._from, _from: p._from });
           // в знакомстве (части 1–2) — перед «найди пары», чтобы не разорвать пару «карточка → задание»
           const mp = data.exercises.findIndex(e => e.type === "match_pairs");
           const at = k <= 1 ? (mp >= 0 ? mp : data.exercises.length) : Math.min(data.exercises.length, Math.round(data.exercises.length * (j + 1) / (list.length + 1)));
@@ -235,34 +224,39 @@
     });
   }
 
-  // 01.12: до n фраз из ДРУГИХ пройденных уроков, в которых есть слово с отметкой «Запомнил» (wordmarks.js, store "wordMarks").
-  // Слово в фразе ищем без огласовок, в том числе с приставкой (וְ, הַ, בְּ, לְ, מִ, שֶׁ, כְּ); сочетание из нескольких слов — целиком.
-  function knownPhrases(cur, n, curPhrases) {
-    const marks = store.get("wordMarks", {});
+  // Дополнительные фразы требуют явной отметки для каждого слова, кроме цели.
+  function knownPhrases(cur, n, curPhrases = [], exercises = []) {
+    if (!window.WordMarks) return Promise.resolve([]);
+    const marks = WordMarks.snapshot();
     const clean = (he) => strip(g(he || "")).replace(/[?!.,״"׳']/g, "").replace(/\s+/g, " ").trim();
-    const keysOf = (ok) => Object.keys(marks).filter(k => ok(marks[k])).map(clean).filter(Boolean);
-    const matcher = (keys) => { const one = new Set(keys.filter(k => !k.includes(" "))), many = keys.filter(k => k.includes(" "));
-      return (he) => { const s = clean(he);
-        return many.some(k => s.includes(k)) || s.split(" ").some(t => one.has(t) || (t.length > 2 && /^[והבלמשכ]/.test(t) && one.has(t.slice(1)))); }; };
-    const hasKnown = matcher(keysOf(v => v === "k"));
-    const hasRep = matcher(keysOf(v => v && v.m === "r"));           // 09.12: фразы со словами «Повторить» — первыми
-    const here = new Set((curPhrases || []).map(p => clean(p.he)));
+    const here = new Set(exercises.filter(e => e.type === "build_phrase" && curPhrases[e.phrase])
+      .map(e => clean(curPhrases[e.phrase].he)));
     // 03.12 (мама-тестер: «в магазине — мебель, не в тему»): сначала уроки ЭТОГО уровня, потом прошлого, остальное — в конце
     const lv = (x) => +(String(x).split("-")[1] || 0), L = lv(cur);
     const near = (x) => lv(x) === L ? 0 : lv(x) === L - 1 ? 1 : 2;
-    const ids = shuf(doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)).sort((a, b) => near(a) - near(b)).slice(0, 8);
-    if (!ids.length) return Promise.resolve([]);
+    const completed = doneLessons().filter(x => /^a\d+-\d+-\d+$/.test(x) && x !== cur)
+      .sort((a, b) => near(a) - near(b));
+    // Reuse every already loaded lesson and request at most eight more.
+    const ids = completed.filter((id, i) => i < 8 || cache[id]);
     const short = (p) => clean(p.he).split(" ").length <= 5;          // короткие предложения — запоминаются лучше
     return Promise.all(ids.map(x => getLesson(x).catch(() => null))).then(ls => {
-      const out = [], per = {};
-      // 0-й проход (09.12): фраза со словом «Повторить»; 1-й: со словом «Запомнил»; 2-й (03.12, мама: «коротких предложений мало») —
-      // любая короткая фраза пройденного урока этого или прошлого уровня. С одного урока — не больше 2 фраз (было 1).
-      const test = [hasRep, hasKnown, () => true];
-      for (const pass of [0, 1, 2]) for (const round of [0, 1]) for (let i = 0; i < ls.length; i++) {
-        const l = ls[i];
-        if (!l || out.length >= n || (per[i] || 0) > round || (pass === 2 && near(ids[i]) === 2)) continue;
-        const p = shuf(l.phrases || []).find(p => p && p.he && short(p) && !here.has(clean(p.he)) && test[pass](p.he));
-        if (p) { out.push(Object.assign({}, p, { _from: g(l.title || "") })); here.add(clean(p.he)); per[i] = (per[i] || 0) + 1; }
+      const out = [], candidates = curPhrases.filter(short);
+      for (const l of ls) if (l) for (const p of l.phrases || []) {
+        if (p.he && short(p)) candidates.push(Object.assign({}, p, { _from: g(l.title || "") }));
+      }
+      for (const w of marks.repeatList().reverse()) {
+        if (out.length >= n) break;
+        const generated = window.generatePractice ? window.generatePractice(w) : [];
+        const p = WordMarks.sentences(w, candidates.concat(generated))
+          .find(p => !here.has(clean(p.he)));
+        if (p) { out.push(p); here.add(clean(p.he)); }
+      }
+      for (const p of WordMarks.rotate(candidates)) {
+        if (out.length >= n) break;
+        const id = clean(p.he);
+        if (!here.has(id) && id.includes(" ") && id.split(" ").every(he => marks.known({ he }))) {
+          out.push(p); here.add(id);
+        }
       }
       return out;
     });
@@ -295,16 +289,6 @@
     }).catch(() => go());
   }
 
-  // 23.11: все новые слова урока отмечены «Запомнил» (окно после части) — засчитать урок целиком. true — если засчитали сейчас.
-  window.partsSkipIfKnown = function (lessonData) {
-    if (!lessonData || !lessonData.partsTotal || !(lessonData.part >= 1) || !window.WordMarks) return false;
-    const id = lessonData.id, total = lessonData.partsTotal;
-    if (partsDoneOf(id, total) >= total) return false;
-    const fresh = lessonData.words.slice(0, lessonData.newCount || lessonData.words.length);
-    if (!fresh.length || !fresh.every(w => WordMarks.known(w))) return false;
-    setPartsDone(id, total); markDone(id);
-    return true;
-  };
 
   // Вызывается из showFinish (app.js) вместо markDone/markPerfect для уроков с частями.
   // Возвращает { lessonDone, gold, next } — next = номер следующей части или -1.
@@ -315,11 +299,6 @@
     // 04.12: сколько частей урока РЕАЛЬНО сыграно (сундук — за каждую; пропуск «Уже знаю» сундуков не даёт — сервер eco_parts_map)
     const pp = store.get("partsPlayed", {}) || {};
     if (!(pp[id] >= k + 1)) { pp[id] = k + 1; store.set("partsPlayed", pp); }
-    // 23.11 (отзыв тестера): после знакомства (части 1–2) все новые слова урока отмечены «Запомнил» — остальные части не нужны
-    if (k >= 1 && window.WordMarks) {
-      const fresh = lessonData.words.slice(0, lessonData.newCount || lessonData.words.length);
-      if (fresh.length && fresh.every(w => WordMarks.known(w))) setPartsDone(id, total);
-    }
     const allGold = perfect ? markPartGold(id, k, total) : false;
     const nowDone = partsDoneOf(id, total) >= total;
     if (nowDone) markDone(id);

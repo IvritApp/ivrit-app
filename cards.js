@@ -84,7 +84,12 @@
     try { data = await levelWords(lvl); } catch (e) { screen.textContent = "Не удалось загрузить слова 😕"; return; }
     if (k == null) { k = data.parts.findIndex((_, i) => !partDone(lvlId, i)); if (k < 0) k = 0; }
     const words = data.parts[k].map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru) }));
+    if (window.WordMarks) {
+      const marks = WordMarks.snapshot();
+      for (let i = words.length - 1; i >= 0; i--) if (marks.known(words[i])) words.splice(i, 1);
+    }
     S = { lvl, k, total: data.parts.length, words, queue: words.map((_, i) => i), learned: 0, again: {}, busy: false };
+    if (!words.length) { finishPart(); return; }
     askTranslit(() => { renderShell(); nextCard(true); });
   };
 
@@ -101,7 +106,7 @@
   }
 
   function progress() {
-    bar.style.width = (S.learned / S.words.length * 100) + "%";
+    bar.style.width = (S.learned / Math.max(1, S.words.length) * 100) + "%";
     const c = document.getElementById("cd-count");
     if (c) c.textContent = `Запомнено ${S.learned} из ${S.words.length}`;
     const deck = document.getElementById("cd-deck");
@@ -129,6 +134,7 @@
   }
 
   function nextCard(first) {
+    while (S.queue.length && window.WordMarks && WordMarks.known(S.words[S.queue[0]])) S.queue.shift();
     progress();
     if (!S.queue.length) { finishPart(); return; }
     const w = S.words[S.queue[0]];
@@ -196,6 +202,7 @@
     const card = document.getElementById("cd-card");
     const i = S.queue.shift();
     if (know) {
+      if (window.WordMarks) WordMarks.set(S.words[i], "k");
       S.learned++;
       vibrate("success"); playSound("right");
       if (window.HAnim && HAnim.sparkle) HAnim.sparkle(card, { count: 7 });
@@ -211,7 +218,7 @@
   }
 
   // ---------- Карточка «Новое слово» ВНУТРИ урока (шаг { type: "card", word: i }) ----------
-  // Показываем слово: картинка, иврит, звук → нажал — перевод → «Понятно, дальше». Без оценки и без ошибок.
+  // Показываем слово: картинка, иврит, звук → нажал — перевод → «Запомнил, дальше». Отметка хранится между уроками.
   // 18.11: иврит и русский — РЯДОМ на одной карточке (так лучше запоминается), без переворота
   window.showWordCard = function (ex) {
     const w = lesson.words[ex.word];
@@ -245,6 +252,7 @@
     document.getElementById("cd-go").onclick = function () {
       if (this.disabled) return;
       document.querySelectorAll("#cd-btns button").forEach(x => x.disabled = true);   // вместе с «Уже знаю» (wordmarks.js)
+      if (window.WordMarks) WordMarks.set(w, "k");
       cardMicStop(); playSound("pop"); vibrate("light"); goNext();
     };
   };
@@ -373,7 +381,7 @@
         <div class="cd-end-bird" id="cd-bird">${window.HAnim ? "" : `<img src="assets/udod.png" alt="Хибри">`}</div>
         <h2>${levelFirst ? "Все слова уровня — твои! 🎉" : `Часть ${k + 1} из ${total} готова!`}</h2>
         <p class="cd-end-sub">${levelFirst ? "Теперь эти слова встретятся в уроках. Урок 1 открыт!"
-          : `${words.length} новых слов${hard ? ` · повторил${g("{m:}{f:а}")} ещё раз: ${hard}` : " · все с первого раза 💪"}`}</p>
+          : !words.length ? "Все слова этой части уже знакомы" : `${words.length} новых слов${hard ? " · повторено: " + hard : " · все с первого раза 💪"}`}</p>
         <div class="cd-chips">${words.map((w, i) => `<span class="cd-chip" style="--i:${i}"><b dir="rtl">${w.he}</b>${w.ru}</span>`).join("")}</div>
         <div class="cd-end-btns">
           ${levelFirst ? `<button class="btn blue" id="cd-go">К урокам 🎯</button>`

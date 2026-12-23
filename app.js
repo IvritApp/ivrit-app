@@ -588,7 +588,10 @@ function startLesson(id) {
       // _raw — исходник с {m:}{f:}: карточка «Новая фраза» показывает обе формы (03.12, мама-тестер)
       data.phrases = (data.phrases || []).map(w => Object.assign({}, w, { he: g(w.he), tr: g(w.tr), ru: g(w.ru), _raw: w._raw || (/\{[mf]:/.test(w.he + w.ru + (w.tr || "")) ? { he: w.he, tr: w.tr, ru: w.ru } : undefined) }));
       lesson = data;
-      queue = [...lesson.exercises];          // порядок заданий продуман в файле урока
+      queue = window.WordMarks ? WordMarks.plan(lesson, lesson.exercises) : [...lesson.exercises];
+      if (!queue.length && (lesson.practice || lesson.review || lesson.exam)) {
+        lessonSaveClear(); showPath(); showToast("Нет доступных заданий для повторения"); return;
+      }
       if (window.track) track("lesson_start", lessonTag(lesson));     // статистика для админки (telemetry.js)
       if (window.Hearts) Hearts.render();
       // 03.12: все звуки и картинки урока — в память телефона ДО первого задания (не дольше 6 с), дальше сеть не нужна
@@ -658,7 +661,11 @@ function lessonTag(l) { return l ? String(l.id) + (l.part != null ? ".p" + (l.pa
 function showStep() {
   if (lessonView.hidden) return;                                     // ушли из урока, а таймер ещё сработал
   document.body.classList.add("in-lesson");                          // место снизу под кнопку «ПРОВЕРИТЬ» (без :has — для старых телефонов)
-  bar.style.width = (step / queue.length * 100) + "%";
+  if (window.WordMarks && step < queue.length) {
+    const tail = WordMarks.plan(lesson, queue.slice(step), step === 0);
+    queue.splice(step, queue.length - step, ...tail);
+  }
+  bar.style.width = (step / Math.max(queue.length, 1) * 100) + "%";
 
   if (step >= queue.length) { showFinish(); return; }
 
@@ -794,7 +801,8 @@ function pickable(box, go) {
 // отвлекающие варианты: не совпадают с ответом и между собой (ни переводом, ни ивритом)
 function distractors(word, n) {
   const seen = new Set([word.ru, word.he]), out = [];
-  shuffle(lesson.words.filter(w => w !== word)).forEach(w => { if (out.length < n && !seen.has(w.ru) && !seen.has(w.he)) { seen.add(w.ru); seen.add(w.he); out.push(w); } });
+  const pool = window.WordMarks ? WordMarks.pool(lesson, false) : lesson.words;
+  shuffle(pool.filter(w => w !== word)).forEach(w => { if (out.length < n && !seen.has(w.ru) && !seen.has(w.he)) { seen.add(w.ru); seen.add(w.he); out.push(w); } });
   return out;
 }
 
@@ -908,8 +916,9 @@ function showListen(ex) {
 const cleanTok = (t) => t.replace(/[?!.,]/g, "");
 function showBuildPhrase(ex) {
   const ph = lesson.phrases[ex.phrase];
+  if (window.WordMarks) WordMarks.record(ph);
   const target = ph.he.split(" ").map(cleanTok);
-  const extraW = shuffle(lesson.words.filter(w => !w.he.includes(" ") && !target.includes(w.he))).slice(0, 2);
+  const extraW = ph._extra || ph._target ? [] : shuffle(lesson.words.filter(w => !w.he.includes(" ") && !target.includes(w.he))).slice(0, 2);
   const extra = extraW.map(w => w.he);
   const tiles = shuffle([...target, ...extra]);
   // 23.11 (аудит новичка): под словом на плитке — как читается (если транскрипция включена; класс tr прячется сам)
@@ -960,15 +969,8 @@ function showBuildPhrase(ex) {
 
 // --- «Найди пары»: иврит слева, перевод справа ---
 function showMatchPairs(ex) {
-  const seen = new Set();
-  // сначала новые слова урока; в частях «знакомство» (1–2) — только уже показанные слова (их может быть 3)
-  const nPairs = lesson.part === 0 || lesson.part === 1 ? Math.max(2, Math.min(4, lesson.newCount || 4)) : 4;
-  // 09.12 (мама-тестер): слова «Запомнил» — только чтобы добрать до нужного числа пар
-  const kn = (w) => !!(window.WordMarks && !lesson.review && WordMarks.known(w));
-  const cand = shuffle(lesson.words.slice(0, lesson.newCount || lesson.words.length))
-    .concat(lesson.part === 0 || lesson.part === 1 ? [] : shuffle(lesson.words.slice()));   // 09.12 (тестер): КОПИЯ — shuffle мешает на месте, и задания после «пар» спрашивали не те слова
-  const pairs = cand.filter(w => !kn(w)).concat(cand.filter(kn))
-    .filter(w => !seen.has(w.ru) && !seen.has(w.he) && seen.add(w.ru) && seen.add(w.he)).slice(0, nPairs);
+  const cand = window.WordMarks ? WordMarks.pool(lesson, true) : lesson.words.slice();
+  const pairs = shuffle(cand).slice(0, 4);
   const miss = (w) => { const i = lesson.words.indexOf(w); if (i >= 0) (lesson._missed = lesson._missed || {})[i] = 1; };   // → «🔁 Повторить» в конце
   screen.innerHTML = hostHTML(TASK.match, "") + `
     <div class="match">
@@ -1014,10 +1016,7 @@ function showMatchPairs(ex) {
 // --- «Блиц»: 30 секунд, слово за словом, два варианта — успей как можно больше ---
 const BLITZ_SEC = 30;
 function showBlitz(ex) {
-  const pool0 = lesson.words.filter((w, i, arr) => arr.findIndex(x => x.ru === w.ru) === i);
-  // 09.12 (мама-тестер): слова «Запомнил» в блице — только если незнакомых меньше 4
-  const unk = pool0.filter(w => !(window.WordMarks && !lesson.review && WordMarks.known(w)));
-  const pool = unk.length >= 4 ? unk : pool0;
+  const pool = window.WordMarks ? WordMarks.pool(lesson, false) : lesson.words.slice();
   screen.innerHTML = hostHTML(TASK.blitz, `<div class="q-ru">Переводи слова на скорость</div>
       <div class="blitz-start"><button class="btn blue" id="blGo">Поехали! ⚡</button></div>`) + `<div id="blitz"></div>`;
   document.getElementById("blGo").onclick = () => {
@@ -1416,10 +1415,10 @@ function ttsName(s) {
 // 04.12 (владелец: «голос по персонажу»): реплику говорит голос ТОГО, кто её говорит, а не голос пола игрока.
 // tts_build.ps1 озвучивает каждый текст обоими голосами в обеих формах ({m:}/{f:}), поэтому любое сочетание есть.
 // Женские голоса — по id персонажа (chars.js) или по имени говорящего (quests2 "seller"/"who").
-const VOICE_F_IDS = new Set(["tzila", "talia", "rina", "irit", "tova", "batya", "waitress", "neighbor", "doctor", "clerk"]);
+const VOICE_F_IDS = new Set(["tzila", "anabel", "talia", "rina", "irit", "tova", "batya", "waitress", "neighbor", "doctor", "clerk"]);
 // целыми словами (не «Това» внутри «товар»); «врач» — женский: врач A1 — женщина (у мужчины-врача ставить "voice": "m")
 const VOICE_F_WORDS = new Set(["женщина", "продавщица", "хозяйка", "официантка", "регистратура", "врач", "сотрудница", "соседка",
-  "учительница", "кассирша", "мама", "бабушка", "циля", "рина", "ирит", "това", "батья", "талия"]);
+  "учительница", "кассирша", "мама", "бабушка", "циля", "анабель", "рина", "ирит", "това", "батья", "талия"]);
 function charVoice(id) { id = String(id || ""); return /^hero_f/.test(id) || VOICE_F_IDS.has(id) ? "f" : "m"; }
 function nameVoice(name) { return String(name || "").toLowerCase().split(/[^а-яё]+/).some(w => VOICE_F_WORDS.has(w)) ? "f" : "m"; }
 window.charVoice = charVoice; window.nameVoice = nameVoice;
