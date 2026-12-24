@@ -45,7 +45,7 @@
     { id: "beanie",   slot: "hat",   name: "Шапка с помпоном", stars: 25, rub: 49 },
     { id: "cap",      slot: "hat",   name: "Кепка Hirbis",     stars: 25, rub: 49 },
     { id: "sunglass", slot: "glasses", name: "Солнечные очки", stars: 19, rub: 39 },
-    { id: "crown",    slot: "hat",   name: "Корона Хибри",     stars: 99, rub: 199 }
+    { id: "crown",    slot: "hat",   name: "Корона Хирби",     stars: 99, rub: 199 }
   ];
 
   function defaults(gender) {
@@ -182,7 +182,7 @@
     w.querySelectorAll(".hp-one").forEach(b => b.onclick = () => { sel = b.dataset.id; look = 0; trying = 0; if (typeof vibrate === "function") vibrate("light"); if (typeof playSound === "function") playSound("pop"); show(); });
     show();
     const close = () => w.remove();
-    // ✕ — закрыть без выбора (на главной кнопки «Назад» Telegram нет); Хибри на главной снова оживает
+    // ✕ — закрыть без выбора (на главной кнопки «Назад» Telegram нет); Хирби на главной снова оживает
     el("hpX").onclick = () => { close(); if (typeof startHomeBird === "function" && !document.getElementById("home").hidden) startHomeBird(); };
     el("hpGo").onclick = () => { close(); base.hero = sel; base.look = look; onDone(sanitize(base)); };
   }
@@ -311,7 +311,7 @@
     } else if (c.eyes === "dots") {
       e = [L, R].map(x => `<g class="av-eye"><ellipse cx="${x}" cy="${Y}" rx="4.4" ry="5.6" fill="${pupil}"/><circle cx="${x + 1.6}" cy="${Y - 2}" r="1.6" fill="#fff"/></g>`).join("");
     } else {
-      // 18.11: глаза крупнее и «живее» (большая радужка, два блика) — стиль как у Хибри
+      // 18.11: глаза крупнее и «живее» (большая радужка, два блика) — стиль как у Хирби
       e = [L, R].map(x => `<g class="av-eye"><ellipse cx="${x}" cy="${Y}" rx="9.6" ry="10.8" fill="#fff"/>
         <circle cx="${x + .6}" cy="${Y + 1.4}" r="7" fill="${iris}"/><circle cx="${x + .6}" cy="${Y + 1.8}" r="4" fill="${pupil}"/>
         <circle cx="${x + 3}" cy="${Y - 1.4}" r="2.5" fill="#fff"/><circle cx="${x - 2}" cy="${Y + 4.4}" r="1.1" fill="#fff" opacity=".8"/></g>`).join("");
@@ -506,7 +506,7 @@
     const [ex1, ex2] = earsX(c);
     const hideHairTop = c.hat === "beanie" || c.hat === "cap" || c.hat === "chef";
     const head = opts && opts.view === "head";
-    // 18.11 НОВЫЙ СТИЛЬ (как Хибри и Duolingo): голова крупнее (×HS от шеи), тело короче и плотнее (×BS по высоте),
+    // 18.11 НОВЫЙ СТИЛЬ (как Хирби и Duolingo): голова крупнее (×HS от шеи), тело короче и плотнее (×BS по высоте),
     // всё сдвинуто вниз на DY, чтобы ступни остались на 386. Части рисуются в прежних координатах.
     const HS = 1.42, BS = 0.74, NY = 140, DY = 386 - (NY + (386 - NY) * BS);
     const headT = `translate(100 ${NY}) scale(${HS}) translate(-100 -${NY})`, bodyT = `translate(100 ${NY}) scale(1 ${BS}) translate(-100 -${NY})`;

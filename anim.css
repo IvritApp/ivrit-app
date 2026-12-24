@@ -23,7 +23,7 @@
 #ha-layer{position:fixed;left:0;top:0;width:0;height:0;z-index:9600;pointer-events:none}
 .ha-ic{width:1em;height:1em;display:block}
 
-/* ═════════ МАСКОТ ХИБРИ ═════════ */
+/* ═════════ МАСКОТ ХИРБИ ═════════ */
 .ha-m{display:inline-block;width:var(--ha-m-size,140px);position:relative;vertical-align:bottom;line-height:0;-webkit-tap-highlight-color:transparent}
 .ha-m-svg{display:block;width:100%;height:auto;overflow:visible}
 .ha-m-shadow{opacity:.13}

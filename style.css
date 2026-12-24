@@ -1189,7 +1189,7 @@ body.theme-dark .p-review { background: #2a2118; } body.theme-dark .p-rev { back
 body.theme-dark .sy-warn { background: #3a2a16; color: #ffd9a8; }
 
 
-/* ===== Новый Хибри из anim.js на главном экране ===== */
+/* ===== Новый Хирби из anim.js на главном экране ===== */
 .hb-slot { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
 .bird-rig.flap .ha-m-wing { animation: ha-m-flapbig .16s ease-in-out infinite alternate; }   /* летит за гостинцем */
 .finish .bird .ha-m { display: block; }

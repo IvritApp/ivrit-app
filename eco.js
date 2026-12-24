@@ -39,7 +39,7 @@
     { id: "badge_owl", kind: "badge", name: "Сова", ic: "🦉", price: { gems: 40 } },
     { id: "badge_rocket", kind: "badge", name: "Ракета", ic: "🚀", price: { gems: 50 } },
     { id: "badge_gem", kind: "badge", name: "Бриллиант", ic: "💎", price: { gems: 60 } },
-    { id: "badge_hibri", kind: "badge", name: "Хибри", ic: "🐦", price: { gems: 80 } },
+    { id: "badge_hibri", kind: "badge", name: "Хирби", ic: "🐦", price: { gems: 80 } },
     // ивентовые (event): не продаются, не выпадают из сундуков; в «Скинах» видны только тем, у кого есть
     { id: "badge_hanukkah", kind: "badge", name: "Чудо Хануки", ic: "🕎", price: { gems: 0 }, event: "hanukkah" },
     { id: "nick_coupon", kind: "nick_coupon", name: "Купон «редкий ник»", ic: "🏷", price: { gems: 300 } },

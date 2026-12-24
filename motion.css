@@ -36,7 +36,7 @@ body > section.sec-in { animation: moSecIn .38s var(--mo-out) both; }
 .bl-top.has-ring { justify-content: center; }
 .bl-ring { width: 64px; height: 64px; }
 
-/* Загрузка с Хибри — по центру экрана урока */
+/* Загрузка с Хирби — по центру экрана урока */
 #screen .ha-load { margin-top: 18vh; }
 
 @media (prefers-reduced-motion: reduce) {

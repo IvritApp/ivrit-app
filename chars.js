@@ -10,18 +10,18 @@
 (function () {
   const V = "20261203b";      // 03.12: героини f6/f10 перенарезаны без фона «в клеточку»      // 22.11: плоский стиль «B» (Codex, листы flat_*.png); talk/blink выровнены по голове (align_frames.ps1)
   // какие кадры уже есть (исходники — Desktop\Клод\Фото от ChatGPT\*.png).
-  // Люди — холст 360×768, один масштаб, ступни на одной линии (slice_sheet.ps1). Хибри — холст 600×640 (он круглый и широкий).
+  // Люди — холст 360×768, один масштаб, ступни на одной линии (slice_sheet.ps1). Хирби — холст 600×640 (он круглый и широкий).
   const A = ["neutral", "talk", "blink", "happy", "oops"], AB = A.concat(["think", "wave", "point", "listen", "surprised"]);
   // 23.11: 20 готовых героев плоского стиля (assets/chars/hero_*_{neutral,talk,blink,happy,oops}.webp) — для экрана «Выбери героя» (ещё не сделан)
   const HEROES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => "hero_m" + x).concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => "hero_f" + x));
   // 22.11: 3D отменено («слишком нейросетевое», резерв — Desktop\Клод\Project\ivrit-app\Картинки 3D (резерв)).
   // Теперь плоский стиль «B»: пока только Давид и Циля, лист A (лист B Codex нарисовал неверно — ждём переделку, тогда A → AB).
-  // ХИБРИ СЮДА НЕ ДОБАВЛЯТЬ: он остаётся рисованным SVG из anim.js (решение владельца). Герои — когда нарисуют (CHARS[h] = A).
+  // ХИРБИ СЮДА НЕ ДОБАВЛЯТЬ: он остаётся рисованным SVG из anim.js (решение владельца). Герои — когда нарисуют (CHARS[h] = A).
   const CHARS = { david: AB, tzila: AB, anabel: A };
   // 23.11: люди квестов (Codex, плоский стиль, лист A) — для новых квестов quest2.js ("npc" в content/he/quests2/*.json)
   ["seller", "grocer", "driver", "neighbor", "waitress", "vendor", "doctor", "boss", "clerk", "landlord",
    "avi", "rina", "tova", "shlomo", "talia", "yosef", "irit", "batya", "moti", "igor"].concat(HEROES).forEach(id => { CHARS[id] = A; });   // + семьи Давида и Цили + 20 героев игрока
-  const SIZE = { hibri: [600, 640] };                          // у остальных 360×768
+  const SIZE = { hirbi: [600, 640] };                          // у остальных 360×768
   const ENABLED = true;
   const has = (id) => ENABLED && !!CHARS[id];
   // живые персонажи (гибрид: части из одного рисунка + целые кадры для «ура» и «машет») — ВКЛЮЧЕНЫ (владелец 27.11);
@@ -58,7 +58,7 @@
   };
   window.HirbisChars = { has, CHARS, HEROES, V };
 
-  // ===== 3D-ХИБРИ вместо нарисованного кодом (22.11) =====
+  // ===== 3D-ХИРБИ вместо нарисованного кодом (22.11) =====
   // anim.js грузится ПОСЛЕ chars.js, поэтому подменяем HAnim.mascot, когда все скрипты загружены.
   // API тот же: HAnim.mascot(el, mood, {size}) → {el, mood, set(mood, o), talk(ms), destroy(), done}.
   // Настроения → кадры: idle — обычный; talk — говорит; happy/cheer/dance/fly — радуется (cheer/dance — с прыжком);
@@ -75,7 +75,7 @@
       if (c && c.destroy) c.destroy();
       const w = document.createElement("div");
       w.className = "ha-m ha-m3d";
-      w.innerHTML = charImgHTML("hibri");
+      w.innerHTML = charImgHTML("hirbi");
       host.appendChild(w);
       const ci = w.firstElementChild;
       c = host._haM = { el: w, mood: null, timer: 0, done: Promise.resolve() };
@@ -104,10 +104,10 @@
     return c.set(mood || "idle", o);
   }
   function wrapMascot() {
-    if (!window.HAnim || !has("hibri") || HAnim._mascotSVG) return;
+    if (!window.HAnim || !has("hirbi") || HAnim._mascotSVG) return;
     HAnim._mascotSVG = HAnim.mascot;                 // старый нарисованный — на всякий случай
     HAnim.mascot = mascot3D;
   }
-  window.HirbisChars.wrapMascot = wrapMascot;          // app.js зовёт сразу (главная рисует Хибри ещё до DOMContentLoaded)
+  window.HirbisChars.wrapMascot = wrapMascot;          // app.js зовёт сразу (главная рисует Хирби ещё до DOMContentLoaded)
   window.addEventListener("DOMContentLoaded", wrapMascot);
 })();

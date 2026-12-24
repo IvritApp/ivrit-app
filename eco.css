@@ -6,7 +6,7 @@
 .eco-bar { display: flex; gap: 6px; align-items: center; }
 #ecoHome { position: absolute; top: 2px; right: 50px; z-index: 3; }
 /* 27.11 (тестерша: «БЕТА наплывает на бурекасы»): валюты — одной строкой справа (большие суммы коротко, eco.js short),
-   а значок «БЕТА» — строкой ниже, слева (там свободно: Хибри по центру) */
+   а значок «БЕТА» — строкой ниже, слева (там свободно: Хирби по центру) */
 #ecoHome { left: 10px; justify-content: flex-end; gap: 5px; }
 #ecoHome .eco-chip { padding: 0 10px; gap: 3px; white-space: nowrap; flex: none; }
 #home .beta-chip { top: 50px; }

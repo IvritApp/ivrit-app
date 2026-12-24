@@ -51,7 +51,7 @@
     const alive = () => el.isConnected && !finished;
     const later = (fn, ms) => { const n = stepNo; setTimeout(() => { if (alive() && n === stepNo) fn(); }, ms); };   // таймер шага не срабатывает на следующем шаге
     const ob = document.getElementById("onboarding");
-    if (ob) ob.classList.add("fw-on");                     // на низком экране Хибри меньше (firstword.css)
+    if (ob) ob.classList.add("fw-on");                     // на низком экране Хирби меньше (firstword.css)
     const show = (html) => { stepNo++; el.innerHTML = html; el.classList.remove("slide-in"); void el.offsetWidth; el.classList.add("slide-in"); };
 
     // 1) карточка слова: картинка, иврит, транскрипция, перевод, 🔊 сам, 🎤 «скажи сам» (не обязательно)

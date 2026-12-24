@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612232324"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612241958"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -36,7 +36,7 @@ const SHOP = [
 { id: "beanie",   slot: "hat",   name: "Шапка с помпоном", stars: 25, rub: 49 },
 { id: "cap",      slot: "hat",   name: "Кепка Hirbis",     stars: 25, rub: 49 },
 { id: "sunglass", slot: "glasses", name: "Солнечные очки", stars: 19, rub: 39 },
-{ id: "crown",    slot: "hat",   name: "Корона Хибри",     stars: 99, rub: 199 }
+{ id: "crown",    slot: "hat",   name: "Корона Хирби",     stars: 99, rub: 199 }
 ];
 function defaults(gender) {
 const f = gender === "f";
@@ -1694,7 +1694,7 @@ const HEROES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(x => "hero_m" + x).concat([1,
 const CHARS = { david: AB, tzila: AB, anabel: A };
 ["seller", "grocer", "driver", "neighbor", "waitress", "vendor", "doctor", "boss", "clerk", "landlord",
 "avi", "rina", "tova", "shlomo", "talia", "yosef", "irit", "batya", "moti", "igor"].concat(HEROES).forEach(id => { CHARS[id] = A; });
-const SIZE = { hibri: [600, 640] };
+const SIZE = { hirbi: [600, 640] };
 const ENABLED = true;
 const has = (id) => ENABLED && !!CHARS[id];
 const RIG_ON = () => { try { return localStorage.getItem("hirbis_rig_on") === "1"; } catch (e) { return false; } };
@@ -1731,7 +1731,7 @@ if (!c || !c.el.isConnected) {
 if (c && c.destroy) c.destroy();
 const w = document.createElement("div");
 w.className = "ha-m ha-m3d";
-w.innerHTML = charImgHTML("hibri");
+w.innerHTML = charImgHTML("hirbi");
 host.appendChild(w);
 const ci = w.firstElementChild;
 c = host._haM = { el: w, mood: null, timer: 0, done: Promise.resolve() };
@@ -1760,7 +1760,7 @@ c.destroy = function () { clearTimeout(c.timer); clearTimeout(c.tt); w.remove();
 return c.set(mood || "idle", o);
 }
 function wrapMascot() {
-if (!window.HAnim || !has("hibri") || HAnim._mascotSVG) return;
+if (!window.HAnim || !has("hirbi") || HAnim._mascotSVG) return;
 HAnim._mascotSVG = HAnim.mascot;
 HAnim.mascot = mascot3D;
 }
@@ -3952,7 +3952,7 @@ return '<svg class="ha-ava" viewBox="0 0 64 64">' +
 : '<g fill="#2f2622"><circle cx="18" cy="23" r="7"/><circle cx="27" cy="17" r="8"/><circle cx="38" cy="17" r="8"/><circle cx="46" cy="23" r="7"/><circle cx="32" cy="21" r="7"/><circle cx="14" cy="30" r="5"/><circle cx="50" cy="30" r="5"/></g>') +
 '<circle cx="25" cy="39" r="3.8" fill="#2b2733"/><circle cx="39" cy="39" r="3.8" fill="#2b2733"/><circle cx="26.3" cy="37.7" r="1.3" fill="#fff"/><circle cx="40.3" cy="37.7" r="1.3" fill="#fff"/><path d="M26 47q6 5 12 0" fill="none" stroke="#b5654a" stroke-width="2.4" stroke-linecap="round"/></svg>';
 }
-function hibriSVG() {
+function hirbiSVG() {
 var K = "#2b2733", O = "#ff8f4e";
 var feathers = [-52, -26, 0, 26, 52].map(function (a) {
 return '<g class="ha-m-f" style="--a:' + a + 'deg"><path d="M0 4C-9-10-8-32 0-46 8-32 9-10 0 4Z" fill="' + O + '"/><path d="M0-46C-4.6-40-6-34-5.6-29L5.6-29C6-34 4.6-40 0-46Z" fill="' + K + '"/><path d="M-5.6-29L5.6-29 5.2-25.5-5.2-25.5Z" fill="#fff"/></g>';
@@ -3985,14 +3985,14 @@ eye(83, 1.5) + eye(117, -1.5) +
 "</svg>";
 }
 H.he = he;
-H.svg = { hibri: hibriSVG, flame: flameSVG, ice: iceSVG, star: starSVG, medal: medalSVG, avatar: avatarSVG, check: CHECK };
+H.svg = { hirbi: hirbiSVG, hibri: hirbiSVG, flame: flameSVG, ice: iceSVG, star: starSVG, medal: medalSVG, avatar: avatarSVG, check: CHECK };
 var ONE = { happy: 1000, cheer: 1900, fly: 1300, flyout: 900 };
 H.mascot = function (host, mood, o) {
 if (!host) return null;
 o = o || {};
 var c = host._haM;
 if (!c || !c.el.isConnected) {
-var w = el("div", "ha-m", hibriSVG());
+var w = el("div", "ha-m", hirbiSVG());
 host.appendChild(w);
 c = host._haM = { el: w, mood: null, timer: 0, done: Promise.resolve() };
 c.set = function (m, oo) {
@@ -4688,7 +4688,7 @@ var k = await tap(w); await closeOv(w); return k;
 A.alarm = async function (o, pk) {
 var w = ov("ha-alarm",
 '<div class="ha-alarm-row"><div class="ha-alarm-ph">' + phoneSVG('<circle cx="35" cy="54" r="17" fill="#ffcf3f"/><path d="M35 44v11l7 5" stroke="#2b2733" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="18" y="82" width="34" height="8" rx="4" fill="#3a8ad6"/>') + '<i class="ha-ring-w"></i><i class="ha-ring-w ha-ring-w--2"></i></div><div class="ha-alarm-bird"></div></div><div class="ha-h1">' +
-esc(o.title || "Поставь будильник, чтобы не потерять серию") + '</div><div class="ha-sub">' + esc(o.text || "Хибри напомнит в удобное время — 3 минуты в день хватит") + "</div>",
+esc(o.title || "Поставь будильник, чтобы не потерять серию") + '</div><div class="ha-sub">' + esc(o.text || "Хирби напомнит в удобное время — 3 минуты в день хватит") + "</div>",
 BTN(o.button || "ПОСТАВИТЬ НАПОМИНАНИЕ", "blue", "set") + BTN("Не сейчас", "ghost", "skip"));
 H.mascot(q(w, ".ha-alarm-bird"), "point", { flip: true });
 enter(q(w, ".ha-alarm-row"), 0); enter(q(w, ".ha-h1"), 150); enter(q(w, ".ha-sub"), 250); pk();
@@ -5248,12 +5248,12 @@ let draft = { name: profile ? profile.name : (user ? user.first_name : ""), gend
 avatar: profile ? profile.avatar : null, avatarGender: profile ? profile.gender : null };
 const steps = [
 () => fwNeed() ? `
-      <h1 class="ob-title">Шалом! Я Хибри 👋</h1>
+      <h1 class="ob-title">Шалом! Я Хирби 👋</h1>
       <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Без анкет — давай сразу первое слово!</p>
       <button class="btn blue" data-next>Давай! 🚀</button>` : `
-      <h1 class="ob-title">Шалом! Я Хибри 👋</h1>
+      <h1 class="ob-title">Шалом! Я Хирби 👋</h1>
       <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Сначала давай познакомимся!</p>
-      <button class="btn blue" data-next>Привет, Хибри!</button>`,
+      <button class="btn blue" data-next>Привет, Хирби!</button>`,
 () => `
       ${store.get("firstWord", null) && !profile ? `<div class="fw-tag">✓ Первое слово выучено</div>` : ""}
       <h1 class="ob-title">Как тебя зовут?</h1>
@@ -11315,7 +11315,7 @@ const nextK = parts.findIndex((_, i) => !partDone(lvl.id, i));
 const hard = words.filter((_, i) => S.again[i]).length;
 screen.innerHTML = `
       <div class="cd-end">
-        <div class="cd-end-bird" id="cd-bird">${window.HAnim ? "" : `<img src="assets/udod.png" alt="Хибри">`}</div>
+        <div class="cd-end-bird" id="cd-bird">${window.HAnim ? "" : `<img src="assets/udod.png" alt="Хирби">`}</div>
         <h2>${levelFirst ? "Все слова уровня — твои! 🎉" : `Часть ${k + 1} из ${total} готова!`}</h2>
         <p class="cd-end-sub">${levelFirst ? "Теперь эти слова встретятся в уроках. Урок 1 открыт!"
 : !words.length ? "Все слова этой части уже знакомы" : `${words.length} новых слов${hard ? " · повторено: " + hard : " · все с первого раза 💪"}`}</p>
@@ -13249,7 +13249,7 @@ const CAT = [
 { id: "badge_owl", kind: "badge", name: "Сова", ic: "🦉", price: { gems: 40 } },
 { id: "badge_rocket", kind: "badge", name: "Ракета", ic: "🚀", price: { gems: 50 } },
 { id: "badge_gem", kind: "badge", name: "Бриллиант", ic: "💎", price: { gems: 60 } },
-{ id: "badge_hibri", kind: "badge", name: "Хибри", ic: "🐦", price: { gems: 80 } },
+{ id: "badge_hibri", kind: "badge", name: "Хирби", ic: "🐦", price: { gems: 80 } },
 { id: "badge_hanukkah", kind: "badge", name: "Чудо Хануки", ic: "🕎", price: { gems: 0 }, event: "hanukkah" },
 { id: "nick_coupon", kind: "nick_coupon", name: "Купон «редкий ник»", ic: "🏷", price: { gems: 300 } },
 { id: "nick_slot", kind: "nick_slot", name: "Ещё одно место под ник", ic: "➕", price: { gems: 100 } },
@@ -14205,7 +14205,7 @@ try {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const fn = () => (typeof friendName === "function" ? friendName() : "Давид");
 const slides = () => [
-{ pic: window.HAnim ? `<div class="tu-bird" id="tuBird"></div>` : `<img src="assets/udod.png" alt="Хибри" class="tu-bird">`, h: "Шалом! Я Хибри 👋",
+{ pic: window.HAnim ? `<div class="tu-bird" id="tuBird"></div>` : `<img src="assets/udod.png" alt="Хирби" class="tu-bird">`, h: "Шалом! Я Хирби 👋",
 p: `Здесь ты учишься <b>говорить</b> на иврите — как живут в Израиле. Ты прилетаешь к ${fn() === "Циля" ? "Циле" : "Давиду"}, и каждый уровень — новая глава вашей истории.`,
 list: ["📚 1 уровень = 7 коротких уроков", "🎬 потом — квест: живая сцена", "🏁 10 уровней — и экзамен A1"] },
 { pic: `<div class="tu-icons"><span>👆</span><span>🔊</span><span>🧩</span><span>⚡</span></div>`, h: "Уроки — это мини-игры",

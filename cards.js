@@ -378,7 +378,7 @@
     const hard = words.filter((_, i) => S.again[i]).length;
     screen.innerHTML = `
       <div class="cd-end">
-        <div class="cd-end-bird" id="cd-bird">${window.HAnim ? "" : `<img src="assets/udod.png" alt="Хибри">`}</div>
+        <div class="cd-end-bird" id="cd-bird">${window.HAnim ? "" : `<img src="assets/udod.png" alt="Хирби">`}</div>
         <h2>${levelFirst ? "Все слова уровня — твои! 🎉" : `Часть ${k + 1} из ${total} готова!`}</h2>
         <p class="cd-end-sub">${levelFirst ? "Теперь эти слова встретятся в уроках. Урок 1 открыт!"
           : !words.length ? "Все слова этой части уже знакомы" : `${words.length} новых слов${hard ? " · повторено: " + hard : " · все с первого раза 💪"}`}</p>

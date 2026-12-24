@@ -7,7 +7,7 @@
 // 22.11: значок «послушать» — свой рисованный динамик вместо эмодзи 🔊 (в шаблонах: ${SPK}). Цвет — от кнопки (currentColor).
 window.SPK = `<svg class="spk" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2h3.2L12 5.3c.7-.5 1.6 0 1.6.8v11.8c0 .8-.9 1.3-1.6.8l-4.8-3.9H4c-.6 0-1-.4-1-1v-3.6c0-.6.4-1 1-1z" fill="currentColor"/><path d="M16.6 8.6a4.6 4.6 0 0 1 0 6.8M19 6.2a8 8 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
-// 3D-Хибри (chars.js) вместо нарисованного — подключаем до того, как главная нарисует Хибри
+// 3D-Хирби (chars.js) вместо нарисованного — подключаем до того, как главная нарисует Хирби
 if (window.HirbisChars && HirbisChars.wrapMascot) HirbisChars.wrapMascot();
 
 // --- Настройки (можно менять, ничего не ломая) ---
@@ -183,21 +183,21 @@ function setGreeting() {
 const fwNeed = () => !profile && !store.get("firstWord", null);
 function showOnboarding() {
   homeView.hidden = true; lessonView.hidden = true; onboardView.hidden = false;
-  // тот же живой Хибри, что и на главном экране: машет, улетает за гостинцами, скучает через 7 сек
+  // тот же живой Хирби, что и на главном экране: машет, улетает за гостинцами, скучает через 7 сек
   document.getElementById("ob-bird-slot").appendChild(document.getElementById("homeBird"));
   startHomeBird();
   let draft = { name: profile ? profile.name : (user ? user.first_name : ""), gender: profile ? profile.gender : null,
                 avatar: profile ? profile.avatar : null, avatarGender: profile ? profile.gender : null };
 
   const steps = [
-    // 1. Хибри здоровается. 04.12 (решение владельца): сначала первое слово (firstword.js), анкета — потом
+    // 1. Хирби здоровается. 04.12 (решение владельца): сначала первое слово (firstword.js), анкета — потом
     () => fwNeed() ? `
-      <h1 class="ob-title">Шалом! Я Хибри 👋</h1>
+      <h1 class="ob-title">Шалом! Я Хирби 👋</h1>
       <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Без анкет — давай сразу первое слово!</p>
       <button class="btn blue" data-next>Давай! 🚀</button>` : `
-      <h1 class="ob-title">Шалом! Я Хибри 👋</h1>
+      <h1 class="ob-title">Шалом! Я Хирби 👋</h1>
       <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Сначала давай познакомимся!</p>
-      <button class="btn blue" data-next>Привет, Хибри!</button>`,
+      <button class="btn blue" data-next>Привет, Хирби!</button>`,
     // 2. Имя и пол
     () => `
       ${store.get("firstWord", null) && !profile ? `<div class="fw-tag">✓ Первое слово выучено</div>` : ""}
@@ -347,12 +347,12 @@ document.getElementById("go-hero").onclick = () => {
 const rig = document.getElementById("rig");
 const bubble = document.getElementById("bubble");
 const carry = document.getElementById("carry");
-// Гостинцы нарисованы в стиле Хибри: assets/gift-<имя>.png
+// Гостинцы нарисованы в стиле Хирби: assets/gift-<имя>.png
 const GIFTS = ["fig", "passion", "pita", "shawarma", "olive"];   // инжир, маракуйя, пита, шаурма, оливка
 const IDLE_MS = 7000;         // через сколько миллисекунд без действий удод «скучает» (7000 = 7 сек)
 const IDLE_AGAIN_MS = 25000;  // если человек так и не нажал ничего — повторить не раньше, чем через 25 сек
 let birdBusy = false, idleTimer = null, waveTimer = null, tripTimer = null;
-// Новый живой Хибри (anim.js): рисуется кодом вместо двух картинок. Если anim.js не загрузился — остаются картинки.
+// Новый живой Хирби (anim.js): рисуется кодом вместо двух картинок. Если anim.js не загрузился — остаются картинки.
 let homeM = null;
 if (window.HAnim) {
   rig.querySelectorAll("img").forEach(i => { i.style.display = "none"; });
@@ -1335,7 +1335,7 @@ function showFinish() {
   if (finAgain && lpractice) finAgain.remove();                      // в тренировке хватит одной кнопки «Дальше»
   if (window.WordMarks) { try { WordMarks.finishBox(lesson, document.getElementById("wmBox")); } catch (e) {} }
   setTimeout(() => playSound("finish"), 900);   // фанфара — когда удод сел на ветку
-  // Праздник (anim.js): Хибри ликует на весь экран → «идеальный урок ×2» → экран серии дня
+  // Праздник (anim.js): Хирби ликует на весь экран → «идеальный урок ×2» → экран серии дня
   if (window.HAnim) {
     const fb = document.getElementById("finBird");
     if (fb) { const m = HAnim.mascot(fb, "idle", { size: 120 }); setTimeout(() => { if (fb.isConnected) m.set("happy", { size: 120 }); }, 2300); }
@@ -1380,7 +1380,7 @@ function random(list) { return list[Math.floor(Math.random() * list.length)]; }
 // Произнести слово голосом устройства (временно, пока нет настоящей озвучки)
 // ОЗВУЧКА. Сейчас — голос устройства. Место под настоящие голоса уже готово:
 // если у слова/реплики в файле данных есть поле "audio" (например "audio": "seller/hello.mp3"),
-// играется файл content/<язык>/audio/<путь>. Голос персонажа задаётся полем "voice" (seller, david, tsilya, hibri…).
+// играется файл content/<язык>/audio/<путь>. Голос персонажа задаётся полем "voice" (seller, david, tsilya, hirbi…).
 let currentAudio = null;
 // 22.11: НЕЙРОСЕТЕВАЯ ОЗВУЧКА (Azure: Аври — мужской голос для парней, Хила — женский для девушек).
 // Файлы делает claude-docs/tools/tts_build.ps1: content/he/audio/tts/<m|f>/<имя>.mp3 + index.json (какие файлы есть).

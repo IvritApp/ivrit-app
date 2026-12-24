@@ -165,8 +165,8 @@
          : '<g fill="#2f2622"><circle cx="18" cy="23" r="7"/><circle cx="27" cy="17" r="8"/><circle cx="38" cy="17" r="8"/><circle cx="46" cy="23" r="7"/><circle cx="32" cy="21" r="7"/><circle cx="14" cy="30" r="5"/><circle cx="50" cy="30" r="5"/></g>') +
       '<circle cx="25" cy="39" r="3.8" fill="#2b2733"/><circle cx="39" cy="39" r="3.8" fill="#2b2733"/><circle cx="26.3" cy="37.7" r="1.3" fill="#fff"/><circle cx="40.3" cy="37.7" r="1.3" fill="#fff"/><path d="M26 47q6 5 12 0" fill="none" stroke="#b5654a" stroke-width="2.4" stroke-linecap="round"/></svg>';
   }
-  /* Хибри — удод. Каждая подвижная часть лежит в своей группе с центром в (0,0). */
-  function hibriSVG() {
+  /* Хирби — удод. Каждая подвижная часть лежит в своей группе с центром в (0,0). */
+  function hirbiSVG() {
     var K = "#2b2733", O = "#ff8f4e";
     var feathers = [-52, -26, 0, 26, 52].map(function (a) {
       return '<g class="ha-m-f" style="--a:' + a + 'deg"><path d="M0 4C-9-10-8-32 0-46 8-32 9-10 0 4Z" fill="' + O + '"/><path d="M0-46C-4.6-40-6-34-5.6-29L5.6-29C6-34 4.6-40 0-46Z" fill="' + K + '"/><path d="M-5.6-29L5.6-29 5.2-25.5-5.2-25.5Z" fill="#fff"/></g>';
@@ -199,7 +199,7 @@
       "</svg>";
   }
   H.he = he;
-  H.svg = { hibri: hibriSVG, flame: flameSVG, ice: iceSVG, star: starSVG, medal: medalSVG, avatar: avatarSVG, check: CHECK };
+  H.svg = { hirbi: hirbiSVG, hibri: hirbiSVG, flame: flameSVG, ice: iceSVG, star: starSVG, medal: medalSVG, avatar: avatarSVG, check: CHECK };
 
   /* ───────── МАСКОТ ───────── */
   var ONE = { happy: 1000, cheer: 1900, fly: 1300, flyout: 900 };
@@ -208,7 +208,7 @@
     o = o || {};
     var c = host._haM;
     if (!c || !c.el.isConnected) {
-      var w = el("div", "ha-m", hibriSVG());
+      var w = el("div", "ha-m", hirbiSVG());
       host.appendChild(w);
       c = host._haM = { el: w, mood: null, timer: 0, done: Promise.resolve() };
       c.set = function (m, oo) {
@@ -614,7 +614,7 @@
   };
   /* 15х — большое представление (≈5,8 с, нажатие по экрану — пропустить):
      весь экран гаснет → костёр из пяти языков → счёт 11…15, огонь меняет цвет, из темноты вылезает
-     толпа Хибри → удар: «15х» вылетает из пламени, вспышка, все Хибри в шоке → салют, корона
+     толпа Хирби → удар: «15х» вылетает из пламени, вспышка, все Хирби в шоке → салют, корона
      из звёзд, толпа пляшет, «ТЫ ЛЕГЕНДА!» */
   async function comboMega(o, pk, lv) {
     var CC = [["#ff8a35", "#ffcf3f", "#fff3c0"], ["#ff6a2b", "#ffb53a", "#ffefb0"], ["#f0503a", "#ffa63a", "#ffe9a8"], ["#d8479a", "#ff9ad0", "#ffe6f3"], ["#7a5ce0", "#b9a4ff", "#ffffff"]];
@@ -635,7 +635,7 @@
       /* 1 · темнота */
       go(q(w, ".ha-combo-night"), [{ opacity: 0 }, { opacity: 1 }], { duration: 320, fill: "both" });
       await step(300);
-      /* 2 · костёр и счёт; Хибри по одному вылезают снизу */
+      /* 2 · костёр и счёт; Хирби по одному вылезают снизу */
       fire = H.fire(q(w, ".ha-combo-fl"), { colors: CC[0], width: stage.clientWidth,
         flames: [[-.76, .4, 1.3, 260], [.76, .4, 3.3, 320], [-.44, .62, 2.1, 120], [.44, .62, 4.2, 180], [0, 1.12, 0, 0]] });
       go(num, [{ transform: "scale(.3)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 300, easing: SPRING, fill: "both" });
@@ -730,7 +730,7 @@
   };
   A.lessonEnd = async function (o, pk) {
     var xp = o.xp == null ? 40 : o.xp, st = o.streak == null ? 1 : o.streak;
-    /* 1 · Хибри празднует на весь экран (нажатие — пропустить) */
+    /* 1 · Хирби празднует на весь экран (нажатие — пропустить) */
     var a = ov("ha-end1", '<div class="ha-end1-bird"></div><div class="ha-h1">' + esc(o.title || "Урок пройден!") + "</div>");
     a.setAttribute("data-k", "skip");
     H.mascot(q(a, ".ha-end1-bird"), "cheer", { then: "dance" });
@@ -943,7 +943,7 @@
   A.alarm = async function (o, pk) {
     var w = ov("ha-alarm",
       '<div class="ha-alarm-row"><div class="ha-alarm-ph">' + phoneSVG('<circle cx="35" cy="54" r="17" fill="#ffcf3f"/><path d="M35 44v11l7 5" stroke="#2b2733" stroke-width="3.5" fill="none" stroke-linecap="round"/><rect x="18" y="82" width="34" height="8" rx="4" fill="#3a8ad6"/>') + '<i class="ha-ring-w"></i><i class="ha-ring-w ha-ring-w--2"></i></div><div class="ha-alarm-bird"></div></div><div class="ha-h1">' +
-      esc(o.title || "Поставь будильник, чтобы не потерять серию") + '</div><div class="ha-sub">' + esc(o.text || "Хибри напомнит в удобное время — 3 минуты в день хватит") + "</div>",
+      esc(o.title || "Поставь будильник, чтобы не потерять серию") + '</div><div class="ha-sub">' + esc(o.text || "Хирби напомнит в удобное время — 3 минуты в день хватит") + "</div>",
       BTN(o.button || "ПОСТАВИТЬ НАПОМИНАНИЕ", "blue", "set") + BTN("Не сейчас", "ghost", "skip"));
     H.mascot(q(w, ".ha-alarm-bird"), "point", { flip: true });
     enter(q(w, ".ha-alarm-row"), 0); enter(q(w, ".ha-h1"), 150); enter(q(w, ".ha-sub"), 250); pk();

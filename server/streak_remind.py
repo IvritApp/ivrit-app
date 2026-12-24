@@ -51,7 +51,7 @@ def days_word(n):
 def text_for(name, count):
     hello = f"{name}, шалом!" if name else "Шалом!"
     return (f"🔥 {hello} Твоя серия — {count} {days_word(count)} — под угрозой.\n"
-            f"Один короткий урок сегодня, и она останется с тобой. Хибри ждёт 🐦")
+            f"Один короткий урок сегодня, и она останется с тобой. Хирби ждёт 🐦")
 
 
 def at_risk(state_json, today, yesterday):

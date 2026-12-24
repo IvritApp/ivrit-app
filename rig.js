@@ -228,7 +228,7 @@
     Object.keys(RIGS2).forEach(id => ["base", "c_eyeL", "c_eyeR", "c_mouth", "g_wave", "g_cheer", "g_thumb", "g_oops"]
       .forEach(n => { const i = new Image(); i.src = `assets/rig2/${id}/${n}.webp?v=${V2R}`; }));
   }
-  // Пока Хибри учит первому слову, не конкурируем с его озвучкой и картинкой.
+  // Пока Хирби учит первому слову, не конкурируем с его озвучкой и картинкой.
   // Начинаем со страницы успеха, до выбора героя. Для вернувшихся сохраняем прежний таймер.
   setTimeout(() => {
     const ob = document.getElementById("onboarding"), step = document.getElementById("ob-step");
