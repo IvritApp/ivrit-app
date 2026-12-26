@@ -181,6 +181,80 @@ function setGreeting() {
 // первое слово до анкеты — только новичку (не при «Сменить имя» и не тому, кто его уже видел)
 // (firstword.js в склейке ПОСЛЕ app.js — при первой отрисовке его ещё нет, поэтому сам файл проверяем только при нажатии)
 const fwNeed = () => !profile && !store.get("firstWord", null);
+// Keep the course, quests and progress keyed by their original IDs.
+const studyGoals = {
+  general: {
+    title: "Иврит на каждый день", icon: "🏡", order: ["a1-1", "a1-3", "a1-2"],
+    topics: ["Первая шаурма", "Новая квартира", "Поход в магазин"],
+    first: "Научимся здороваться и вежливо отвечать продавцу."
+  },
+  travel: {
+    title: "Для поездки", icon: "🚌", order: ["a1-4", "a1-6", "a1-1"],
+    topics: ["Автобус и город", "Кафе и кофе", "Первая шаурма"],
+    first: "В первом уроке выучим слова «автобус», «остановка» и «маршрут»."
+  },
+  work: {
+    title: "Для работы", icon: "💼", order: ["a1-9", "a1-4", "a1-10"],
+    topics: ["Работа", "Автобус и город", "Банк и почта"],
+    first: "Сначала разберём слова «офис», «команда» и «совещание»."
+  }
+};
+function inFirstTopics(id, count) {
+  const match = /^(a1-\d+)-\d+$/.exec(id);
+  if (!match) return false;
+  const plan = store.get("studyPlan", null);
+  const order = plan && Array.isArray(plan.order) ? plan.order : studyGoals.general.order;
+  return order.slice(0, count).includes(match[1]);
+}
+function chooseStudyPlan(el, plan, finish) {
+  const experience = [
+    ["new", "С нуля", "Начнём с цифр и подсказок по чтению"],
+    ["some", "Знаю несколько слов", "Сразу к теме, с подсказками по чтению"],
+    ["reader", "Уже читаю на иврите", "Сразу к теме, без транскрипции"]
+  ];
+  const questions = [
+    ["goal", "Зачем тебе иврит?", "От цели зависит порядок тем. То, что тебе пригодится, выучим в первую очередь.",
+      Object.entries(studyGoals).map(([key, g]) => [key, g.title, g.topics.join(" · "), g.icon])],
+    ["experience", "Что ты уже знаешь?", "Подберём начало курса. Транскрипцию можно изменить в настройках.", experience],
+    ["source", "Откуда ты о нас знаешь?", "Твой ответ поможет нам найти новых учеников.",
+      [["friend", "От друзей"], ["social", "Из соцсетей"], ["search", "Через поиск"], ["other", "Другой вариант"]]]
+  ];
+  function show(n) {
+    const q = questions[n];
+    const goal = studyGoals[plan.goal];
+    el.classList.remove("slide-in");
+    el.innerHTML = `<div class="study">
+      <div class="study-head">${n ? '<button type="button" data-prev>‹ Назад</button>' : '<span>Первое слово ✓</span>'}
+        <span>${q ? `Вопрос ${n + 1} из 3` : "Твой план"}</span></div>
+      <h1 tabindex="-1" class="ob-title">${q ? q[1] : goal.title}</h1>
+      <p class="ob-text">${q ? q[2] : goal.first}</p>
+      ${q ? `<div class="study-choices">${q[3].map(([key, title, detail, icon]) => `
+        <button type="button" class="study-option" data-choice="${key}" aria-pressed="${plan[q[0]] === key}">
+          ${icon ? `<span aria-hidden="true">${icon}</span>` : ""}
+          <span><b>${title}</b>${detail ? `<small>${detail}</small>` : ""}</span>
+        </button>`).join("")}</div>
+        ${q[0] === "source" ? '<button type="button" data-skip>Пропустить</button>' : ""}`
+      : `<ol class="study-topics">${goal.topics.map(t => `<li>${t}</li>`).join("")}</ol>
+         <p class="ob-text">${experience.find(row => row[0] === plan.experience)[2]}.</p>
+         <button type="button" class="btn blue" data-accept>Мне подходит</button>
+         <button type="button" data-change>Изменить цель</button>`}
+    </div>`;
+    el.querySelector("h1").focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+    el.querySelectorAll("[data-choice]").forEach(b => b.onclick = () => {
+      plan[q[0]] = b.dataset.choice;
+      show(n + 1);
+    });
+    if (n) el.querySelector("[data-prev]").onclick = () => show(n - 1);
+    const skip = el.querySelector("[data-skip]");
+    if (skip) skip.onclick = () => { delete plan.source; show(n + 1); };
+    if (!q) {
+      el.querySelector("[data-accept]").onclick = finish;
+      el.querySelector("[data-change]").onclick = () => show(0);
+    }
+  }
+  show(0);
+}
 function showOnboarding() {
   homeView.hidden = true; lessonView.hidden = true; onboardView.hidden = false;
   // тот же живой Хирби, что и на главном экране: машет, улетает за гостинцами, скучает через 7 сек
@@ -189,11 +263,16 @@ function showOnboarding() {
   let draft = { name: profile ? profile.name : (user ? user.first_name : ""), gender: profile ? profile.gender : null,
                 avatar: profile ? profile.avatar : null, avatarGender: profile ? profile.gender : null };
 
+  const plan = !profile && !store.get("studyPlan", null) ? {} : null;
+  const askPlan = () => {
+    const next = () => { i = 1; render(); };
+    if (plan) chooseStudyPlan(obStep, plan, next); else next();
+  };
   const steps = [
     // 1. Хирби здоровается. 04.12 (решение владельца): сначала первое слово (firstword.js), анкета — потом
     () => fwNeed() ? `
       <h1 class="ob-title">Шалом! Я Хирби 👋</h1>
-      <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Без анкет — давай сразу первое слово!</p>
+      <p class="ob-text">Давай выучим первое слово! Потом ты выберешь цель, а я подберу порядок тем.</p>
       <button class="btn blue" data-next>Давай! 🚀</button>` : `
       <h1 class="ob-title">Шалом! Я Хирби 👋</h1>
       <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Сначала давай познакомимся!</p>
@@ -229,8 +308,8 @@ function showOnboarding() {
       return `
       <div class="ob-hero">${HirbisAvatar.svg(draft.avatar, { hero: true })}</div>
       <h1 class="ob-title">Твоя история</h1>
-      <p class="ob-text">Представь: ты скоро переезжаешь в Израиль. Там уже 10 лет живёт ${st.who}. ${st.met} встретит тебя в аэропорту и поможет обосноваться.</p>
-      <p class="ob-text">А пока я научу тебя первым словам. Кстати, вот твоя первая фраза:</p>
+      <p class="ob-text">В Израиле тебя встретит ${st.who}. Вместе вы потренируетесь говорить на иврите в разных ситуациях.</p>
+      <p class="ob-text">Скажи вместе со мной!</p>
       <div class="ob-phrase"><div class="he" dir="rtl">${st.ready.he}</div><div class="tr2"><span class="tr">${st.ready.tr} — </span>«${st.ready.ru}»</div></div>
       <button class="btn blue" data-next>${draft.gender === "m" ? "Я готов!" : "Я готова!"}</button>`;
     }
@@ -272,7 +351,11 @@ function showOnboarding() {
       const S_NICK = 2, S_STORY = 3;
       if (i === S_STORY) speak(STORY[draft.gender].ready.he, { voice: draft.gender === "f" ? "f" : "m" });   // профиля ещё нет — голос по выбранному полу
       if (i === S_NICK) { if (!draft.nickOk) return; hirbisSync.chooseHandle(draft.nick); i = S_STORY; render(); return; }
-      if (i === 0 && fwNeed() && window.FirstWord) { FirstWord.run(obStep, () => { i = 1; render(); }); return; }   // первое слово — до анкеты
+      if (i === 0) {
+        if (fwNeed() && window.FirstWord) FirstWord.run(obStep, askPlan);
+        else askPlan();
+        return;
+      }
       if (i === 1) {                                   // после имени и пола — создаём героя
         const base = draft.avatar && draft.avatarGender === draft.gender ? draft.avatar : HirbisAvatar.defaults(draft.gender);
         stopHomeBird();
@@ -288,6 +371,11 @@ function showOnboarding() {
       if (i < steps.length - 1) { i++; render(); return; }
       homeView.insertBefore(document.getElementById("homeBird"), homeView.firstChild);
       profile = { name: draft.name.trim(), gender: draft.gender, avatar: draft.avatar };
+      if (plan) {
+        store.set("studyPlan", { ...plan, order: studyGoals[plan.goal].order });
+        settings.translit = plan.experience !== "reader";
+        saveSettings();
+      }
       store.set("profile", profile);
       onboardView.hidden = true;
       setGreeting();
@@ -1077,7 +1165,7 @@ function showBlitz(ex) {
       if (over) return; over = true; clearInterval(timer);
       if (ring && ring.stop) ring.stop();
       // 23.11: в уровне 1 (полный новичок) блиц — разминка: засчитывается всегда, без «не сдал» и без потери ❤️
-      const soft = /^a1-1-\d+$/.test(String(lesson.id));
+      const soft = inFirstTopics(lesson.id, 1);
       const good = soft ? total > 0 : total > 0 && right / total >= 0.7 && right >= 5;
       document.getElementById("blOpts").innerHTML = "";
       document.getElementById("blTr").textContent = "";

@@ -100,8 +100,10 @@
 .q2-ask.done.yes { border-color: #58cc02; background: #f2fbea; } .q2-ask.done.yes .q2-ask-mark { background: #58cc02; color: #fff; } .q2-ask.done.yes em { color: #3c8c00; }
 .q2-ask.done.no { border-color: #ff9c9c; background: #fff4f4; } .q2-ask.done.no .q2-ask-mark { background: #ff4b4b; color: #fff; } .q2-ask.done.no em { color: #c93a3a; }
 .q2-next { margin: 0; }
-.q2-receipt { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-2deg); width: 78%; padding: 10px 12px; background: #fffdf6; color: #222;
-  border-radius: 6px; box-shadow: 0 4px 0 rgba(0,0,0,.12); font-size: 13px; animation: q2Pop .4s ease both; }
+.q2-receipt { position: absolute; z-index: 1; left: 31%; top: 22%; width: min(55%, 230px); max-height: 30%; padding: 8px 10px;
+  overflow: auto; overscroll-behavior: contain; background: #fffdf6; color: #222; font-size: 14px; line-height: 1.2;
+  border-radius: 6px; box-shadow: 0 4px 0 rgba(0,0,0,.12); animation: q2RcIn .4s ease both; }
+.q2-rc-l span, .q2-rc-s span { white-space: nowrap; }
 .q2-rc-h { text-align: center; font-weight: 900; font-size: 15px; margin-bottom: 4px; }
 .q2-rc-l, .q2-rc-s { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; border-bottom: 1px dashed #e3dccb; }
 .q2-rc-s { border: 0; font-weight: 900; margin-top: 2px; }
@@ -110,7 +112,6 @@
 .q2-npc .ci { height: 100%; }
 .q2-board { z-index: 2; }
 .q2-say { z-index: 3; }
-.q2-receipt { top: 0; transform: translateX(-50%) rotate(-1.5deg); max-height: 100%; min-width: 150px; overflow: auto; font-size: 12px; padding: 8px 10px; animation: q2RcIn .4s ease both; }
 /* 27.11 (тестер): своя анимация чека — общая q2Pop затирала translateX(-50%), и чек уезжал вправо за экран */
 @keyframes q2RcIn { from { opacity: 0; transform: translateX(-50%) rotate(-1.5deg) scale(.85); } to { opacity: 1; transform: translateX(-50%) rotate(-1.5deg); } }
 .q2-ask-t em bdi { font-weight: 800; }
@@ -176,8 +177,26 @@
 /* 27.11: квест на весь экран — тексты в тёмной панели светлые; карточки (варианты, лотки, вопросы) остаются белыми */
 .q2-panel > .q2-bill { width: auto; }
 /* «спроси и узнай» — вопросы плиткой в 2 столбца (иначе список закрывает всю сцену); ответ — в облачке и на доске, нажал на ✓ — услышишь ещё раз */
-.q2.q2-asking .q2-asks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.q2.q2-asking .q2-ask { gap: 6px; padding: 6px 8px; min-height: 50px; }
+/* Ответы прокручиваются отдельно, задание и «Дальше» остаются на месте. */
+.q2-asking .q2-panel, .q2-checking .q2-panel { max-height: 46%; }
+.q2-asking .q2-panel > .q2-asks, .q2-checking .q2-panel > .q2-chips {
+  flex: 0 1 auto; min-height: 96px; overflow-y: auto; overscroll-behavior: contain;
+}
+.q2-checking .q2-chip { flex: none; }
+.q2-checking .q2-bill.gone { visibility: visible; cursor: default; pointer-events: none; }
+.q2-checking .q2-bill.gone img { width: 76px; vertical-align: middle; }
+@media (max-height: 650px) {
+  .q2-receipt { padding: 5px 8px; font-size: 13px; line-height: 1.15; }
+  .q2-rc-h { font-size: 14px; margin-bottom: 2px; }
+  .q2-rc-l, .q2-rc-s { padding: 0; }
+  .q2-checking .q2-bill img { width: 76px; }
+  .q2-asking .q2-panel, .q2-checking .q2-panel { gap: 5px; padding-bottom: calc(8px + var(--safe-bottom)); }
+  .q2-asking .q2-task, .q2-checking .q2-task { font-size: 14px; }
+}
+.q2-checking .q2-bill.gone::after { content: "✓"; color: #fff; margin-left: 8px; font-size: 24px; font-weight: 900; }
+.q2-checking .q2-hint:empty { display: none; }
+.q2.q2-asking .q2-asks { display: grid; grid-auto-rows: max-content; grid-template-columns: 1fr 1fr; gap: 6px; }
+.q2.q2-asking .q2-ask { margin: 0; gap: 6px; padding: 6px 8px; min-height: 50px; }
 .q2.q2-asking .q2-ask-mark { width: 24px; height: 24px; font-size: 13px; }
 .q2.q2-asking .q2-ask-t b { font-size: 14px; line-height: 1.2; }
 .q2.q2-asking .q2-ask-t b[dir="rtl"] { font-size: 16px; }
@@ -203,9 +222,9 @@
   .q2-mic { padding: 10px; font-size: 17px; }
   .q2-nospeak { padding: 2px; }
   /* шаг «назови сам»: облачко в одну-две строки — освобождает место для лица и доски */
-  .q2.q2-filling .q2-say { padding: 5px 10px 4px; }
+  .q2.q2-checking .q2-say, .q2.q2-filling .q2-say { padding: 5px 10px 4px; }
   .q2.q2-filling .q2-who { display: none; }
-  .q2.q2-filling .q2-he { font-size: 19px; line-height: 1.2; }
-  .q2.q2-filling .q2-tr { font-size: 12px; display: inline; }
-  .q2.q2-filling .q2-ru { margin-top: 0; padding: 0 6px; font-size: 12px; display: inline; }
+  .q2.q2-checking .q2-he, .q2.q2-filling .q2-he { font-size: 19px; line-height: 1.2; }
+  .q2.q2-checking .q2-tr, .q2.q2-filling .q2-tr { font-size: 12px; display: inline; }
+  .q2.q2-checking .q2-ru, .q2.q2-filling .q2-ru { margin-top: 0; padding: 0 6px; font-size: 12px; display: inline; }
 }

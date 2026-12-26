@@ -122,7 +122,7 @@
       return { l: Math.max(0, (r.left - S.left) / S.width), t: Math.max(0, (r.top - S.top) / S.height), r: Math.min(1, (r.right - S.left) / S.width), b: Math.min(1, (r.bottom - S.top) / S.height) };
     };
     const bd = document.getElementById("q2Board");
-    const boardMatters = bd && (bd.children.length || (st && (st.type === "fill" || st.type === "ask" || st.type === "pay" || st.receipt || (st.answers || []).some(a => a.put))));
+    const boardMatters = bd && !root.classList.contains("q2-checking") && (bd.children.length || (st && (st.type === "fill" || st.type === "ask" || st.type === "pay" || st.receipt || (st.answers || []).some(a => a.put))));
     let must = boardMatters ? rel(bd) : null;
     sc.querySelectorAll(".q2-focus").forEach(el => { must = union(must, rel(el)); });
     const nEl = document.getElementById("q2Npc"), full = rel(nEl);
@@ -147,11 +147,19 @@
     yTop += 6;
     const yBot = panel && panel.offsetHeight ? ch - panel.offsetHeight + PANEL_FADE : ch;
     const free = Math.max(60, yBot - yTop);
+    // Счёт остаётся между репликой и ответами независимо от движения камеры.
+    const receipt = root.querySelector(".q2-receipt");
+    if (receipt) {
+      receipt.style.top = (yTop + 4) + "px";
+      receipt.style.maxHeight = Math.max(48, free - PANEL_FADE - 12) + "px";
+    }
     // 2) размер сцены: «cover» (накрывает весь экран); меньше — только если главное не влезает,
     //    но по ширине всегда весь экран и низ картинки доходит до панели (без тёмной полосы)
     const W0 = Math.max(cw, ch * 2 / 3);
     const sizeFor = (f, tight) => {
       const want = Math.min(free / (1.5 * Math.max(0.05, f.b - f.t)), cw / Math.max(0.05, f.r - f.l));
+      // В комнате видны и хозяин, и предметы внизу даже при длинном списке вопросов.
+      if (root.classList.contains("q2-asking")) return Math.min(W0, want);
       // tight (03.12): лицо + доска не влезают даже в «cover» — можно уменьшить до 80 % ширины (тёмные поля по бокам)
       return Math.min(W0, Math.max(tight ? cw * 0.8 : Math.max(cw, yBot / 1.5), want));
     };
@@ -355,6 +363,8 @@
     if (!panel) return;
     panel.innerHTML = "";
     panel.scrollTop = 0;
+    root.querySelector(".q2-receipt")?.remove();
+    root.classList.toggle("q2-checking", !!(st && (st.receipt || st.fixReceipt)));
     // камера — когда шаг нарисован (и ещё раз, когда человек появился/спрятался: у них плавный переход)
     setTimeout(() => { if (alive(t)) fit(); }, 0); setTimeout(() => { if (alive(t)) fit(); }, 450);
     if (!st) { finish(t); return; }
@@ -402,11 +412,15 @@
       const bill = document.createElement("button");
       bill.className = "q2-bill"; bill.type = "button";
       bill.innerHTML = `<img src="${pic(payId)}" alt="оплата">`;
-      if (paid) bill.classList.add("gone");
+      if (paid) { bill.classList.add("gone"); if (st.fixReceipt) bill.disabled = true; }
       bill.onclick = () => {
         if (paid) return; paid = true; bill.classList.add("gone");
-        const b = document.getElementById("q2Board"); const el = document.createElement("img");
-        el.src = pic(payId); el.className = "q2-piece q2-money"; b.appendChild(el); placed.push(payId);
+        if (st.fixReceipt) bill.disabled = true;
+        else {
+          const el = document.createElement("img");
+          el.src = pic(payId); el.className = "q2-piece q2-money"; document.getElementById("q2Board").appendChild(el);
+        }
+        placed.push(payId);
         if (typeof playSound === "function") playSound("right");
         if (st.silent) {                                                  // шаг без слов (омовение рук: до халы молчат)
           points += 10; hint(g(st.silentHint || "✓"));
@@ -603,8 +617,9 @@
     }
     const lines = fixed ? receiptLines.filter(l => !l.extra) : receiptLines;   // fixed — официантка исправила счёт
     const sum = lines.reduce((s, l) => s + l.p, 0);
-    b.innerHTML = `<div class="q2-receipt"><div class="q2-rc-h" dir="rtl">חֶשְׁבּוֹן</div>${lines.map(l =>
-      `<div class="q2-rc-l"><b dir="rtl">${esc(he(l.it))}</b><span>${l.p} ₪</span></div>`).join("")}<div class="q2-rc-s"><b dir="rtl">סַךְ הַכּוֹל</b><span>${sum} ₪</span></div></div>`;
+    b.innerHTML = "";
+    root.insertAdjacentHTML("beforeend", `<div class="q2-receipt" tabindex="0"><div class="q2-rc-h" dir="rtl">חֶשְׁבּוֹן</div>${lines.map(l =>
+      `<div class="q2-rc-l"><b dir="rtl">${esc(he(l.it))}</b><span>${l.p} ₪</span></div>`).join("")}<div class="q2-rc-s"><b dir="rtl">סַךְ הַכּוֹל</b><span>${sum} ₪</span></div></div>`);
   }
   // ответы к чеку: «לא הזמנתי + строка» на КАЖДУЮ строку (верно — только лишняя) + ответы из файла без {X}
   function receiptAnswers(st) {

@@ -462,6 +462,32 @@ body {
 .ob-title { font-size: 28px; margin: 10px 0 8px; }
 .ob-text { font-size: 17px; line-height: 1.45; color: var(--text); margin: 8px 0; }
 .ob-text.small { font-size: 14px; color: var(--hint); }
+.study { text-align: left; }
+.study-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; color: #23669d; font-size: 14px; font-weight: 700; }
+.study button:not(.btn) { min-height: 44px; padding: 0; background: transparent; border: 0; color: #23669d; font: inherit; font-weight: 700; cursor: pointer; }
+.study button:focus-visible { outline: 3px solid var(--blue-dark); outline-offset: 3px; }
+.study .ob-title { margin-top: 0; outline: none; font-size: clamp(23px, 6vw, 27px); line-height: 1.14; }
+.study .ob-text { font-size: 16px; line-height: 1.38; }
+.study-choices, .study-topics { display: grid; gap: 10px; padding: 0; margin: 18px 0 8px; }
+.study .study-option:not(.btn), .study-topics li { display: flex; align-items: center; gap: 13px; padding: 14px; color: var(--text); background: var(--soft); box-shadow: 0 3px #cddff2; border-radius: 16px; text-align: left; font-size: 17px; }
+.study .study-option[aria-pressed="true"], .study .study-option:active { box-shadow: 0 0 0 2px var(--blue-dark); }
+.study-option [aria-hidden] { font-size: 27px; }
+.study-option small { display: block; font-weight: 400; font-size: 14px; margin-top: 4px; }
+.study-topics { counter-reset: topic; margin-bottom: 18px; }
+#ob-step .btn.blue { background: #256cae; }
+.study-topics li { padding: 10px 14px; font-weight: 600; box-shadow: none; }
+.study-topics li::before { counter-increment: topic; content: counter(topic); border-radius: 50%; background: #256cae; color: white; text-align: center; width: 28px; line-height: 28px; }
+.study [data-change], .study [data-skip] { display: block; margin: 5px auto; }
+#onboarding:has(.study) #homeBird { zoom: .84; }
+@media(max-height: 760px) {
+  #onboarding:has(.study) #homeBird { zoom: .6; }
+  .study .study-option:not(.btn) { padding: 10px; }
+}
+@media(max-height: 680px) {
+  #onboarding:has(.study) #homeBird { zoom: .47; }
+  .study-choices, .study-topics { margin-block: 10px; gap: 8px; }
+  .study .ob-text { font-size: 15px; }
+}
 .ob-input {
   width: 100%; padding: 14px 16px; font-size: 18px; border-radius: 14px; margin: 6px 0 4px;
   border: 2px solid #dfe6ee; background: var(--bg); color: var(--text); text-align: center; outline: none;

@@ -196,7 +196,7 @@ body.theme-dark .p-ring-s { stroke: #2a3546; }
 .cd-pair-ru { background: #f1ecff; animation: cdPairIn .45s var(--cd-spring) .3s both; }
 body.theme-dark .cd-pair-he { background: #1c2f45; } body.theme-dark .cd-pair-ru { background: #2c2450; }
 .cd-pair-lang { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--hint); }
-.cd-pair-he b { font-size: 40px; line-height: 1.15; font-weight: 600; color: #2f7fd0; word-break: break-word; }
+.cd-pair-he b { font-size: clamp(24px, calc(12vw - 12px), 38px); line-height: 1.15; font-weight: 600; color: #2f7fd0; word-break: break-word; }
 body.theme-dark .cd-pair-he b { color: #8cc4f5; }
 .cd-pair-he .tr { font-size: 16px; color: var(--hint); }
 .cd-pair-ru b { font-size: 24px; line-height: 1.2; font-weight: 800; word-break: break-word; text-align: center; }

@@ -1,5 +1,5 @@
 /* ===== Hirbis: склейка claude-docs/tools/bundle.ps1 — НЕ править здесь, правьте исходные файлы. Номера строк ошибок — по сжатой склейке этой же ?v= ===== */
-window.APP_V = "202612241958"; window.ALPHABET_V = window.APP_V;
+window.APP_V = "202612251921"; window.ALPHABET_V = window.APP_V;
 /* ===== avatar.js ===== */
 try {
 (function () {
@@ -5240,16 +5240,94 @@ const name = profile ? profile.name : (user ? user.first_name : "");
 document.getElementById("hello").textContent = name ? "Шалом, " + name + "!" : "Шалом!";
 }
 const fwNeed = () => !profile && !store.get("firstWord", null);
+const studyGoals = {
+general: {
+title: "Иврит на каждый день", icon: "🏡", order: ["a1-1", "a1-3", "a1-2"],
+topics: ["Первая шаурма", "Новая квартира", "Поход в магазин"],
+first: "Научимся здороваться и вежливо отвечать продавцу."
+},
+travel: {
+title: "Для поездки", icon: "🚌", order: ["a1-4", "a1-6", "a1-1"],
+topics: ["Автобус и город", "Кафе и кофе", "Первая шаурма"],
+first: "В первом уроке выучим слова «автобус», «остановка» и «маршрут»."
+},
+work: {
+title: "Для работы", icon: "💼", order: ["a1-9", "a1-4", "a1-10"],
+topics: ["Работа", "Автобус и город", "Банк и почта"],
+first: "Сначала разберём слова «офис», «команда» и «совещание»."
+}
+};
+function inFirstTopics(id, count) {
+const match = /^(a1-\d+)-\d+$/.exec(id);
+if (!match) return false;
+const plan = store.get("studyPlan", null);
+const order = plan && Array.isArray(plan.order) ? plan.order : studyGoals.general.order;
+return order.slice(0, count).includes(match[1]);
+}
+function chooseStudyPlan(el, plan, finish) {
+const experience = [
+["new", "С нуля", "Начнём с цифр и подсказок по чтению"],
+["some", "Знаю несколько слов", "Сразу к теме, с подсказками по чтению"],
+["reader", "Уже читаю на иврите", "Сразу к теме, без транскрипции"]
+];
+const questions = [
+["goal", "Зачем тебе иврит?", "От цели зависит порядок тем. То, что тебе пригодится, выучим в первую очередь.",
+Object.entries(studyGoals).map(([key, g]) => [key, g.title, g.topics.join(" · "), g.icon])],
+["experience", "Что ты уже знаешь?", "Подберём начало курса. Транскрипцию можно изменить в настройках.", experience],
+["source", "Откуда ты о нас знаешь?", "Твой ответ поможет нам найти новых учеников.",
+[["friend", "От друзей"], ["social", "Из соцсетей"], ["search", "Через поиск"], ["other", "Другой вариант"]]]
+];
+function show(n) {
+const q = questions[n];
+const goal = studyGoals[plan.goal];
+el.classList.remove("slide-in");
+el.innerHTML = `<div class="study">
+      <div class="study-head">${n ? '<button type="button" data-prev>‹ Назад</button>' : '<span>Первое слово ✓</span>'}
+        <span>${q ? `Вопрос ${n + 1} из 3` : "Твой план"}</span></div>
+      <h1 tabindex="-1" class="ob-title">${q ? q[1] : goal.title}</h1>
+      <p class="ob-text">${q ? q[2] : goal.first}</p>
+      ${q ? `<div class="study-choices">${q[3].map(([key, title, detail, icon]) => `
+        <button type="button" class="study-option" data-choice="${key}" aria-pressed="${plan[q[0]] === key}">
+          ${icon ? `<span aria-hidden="true">${icon}</span>` : ""}
+          <span><b>${title}</b>${detail ? `<small>${detail}</small>` : ""}</span>
+        </button>`).join("")}</div>
+        ${q[0] === "source" ? '<button type="button" data-skip>Пропустить</button>' : ""}`
+: `<ol class="study-topics">${goal.topics.map(t => `<li>${t}</li>`).join("")}</ol>
+         <p class="ob-text">${experience.find(row => row[0] === plan.experience)[2]}.</p>
+         <button type="button" class="btn blue" data-accept>Мне подходит</button>
+         <button type="button" data-change>Изменить цель</button>`}
+    </div>`;
+el.querySelector("h1").focus({ preventScroll: true });
+window.scrollTo(0, 0);
+el.querySelectorAll("[data-choice]").forEach(b => b.onclick = () => {
+plan[q[0]] = b.dataset.choice;
+show(n + 1);
+});
+if (n) el.querySelector("[data-prev]").onclick = () => show(n - 1);
+const skip = el.querySelector("[data-skip]");
+if (skip) skip.onclick = () => { delete plan.source; show(n + 1); };
+if (!q) {
+el.querySelector("[data-accept]").onclick = finish;
+el.querySelector("[data-change]").onclick = () => show(0);
+}
+}
+show(0);
+}
 function showOnboarding() {
 homeView.hidden = true; lessonView.hidden = true; onboardView.hidden = false;
 document.getElementById("ob-bird-slot").appendChild(document.getElementById("homeBird"));
 startHomeBird();
 let draft = { name: profile ? profile.name : (user ? user.first_name : ""), gender: profile ? profile.gender : null,
 avatar: profile ? profile.avatar : null, avatarGender: profile ? profile.gender : null };
+const plan = !profile && !store.get("studyPlan", null) ? {} : null;
+const askPlan = () => {
+const next = () => { i = 1; render(); };
+if (plan) chooseStudyPlan(obStep, plan, next); else next();
+};
 const steps = [
 () => fwNeed() ? `
       <h1 class="ob-title">Шалом! Я Хирби 👋</h1>
-      <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Без анкет — давай сразу первое слово!</p>
+      <p class="ob-text">Давай выучим первое слово! Потом ты выберешь цель, а я подберу порядок тем.</p>
       <button class="btn blue" data-next>Давай! 🚀</button>` : `
       <h1 class="ob-title">Шалом! Я Хирби 👋</h1>
       <p class="ob-text">Я удод — национальная птица Израиля. Научу тебя говорить на иврите. Сначала давай познакомимся!</p>
@@ -5282,8 +5360,8 @@ const st = STORY[draft.gender];
 return `
       <div class="ob-hero">${HirbisAvatar.svg(draft.avatar, { hero: true })}</div>
       <h1 class="ob-title">Твоя история</h1>
-      <p class="ob-text">Представь: ты скоро переезжаешь в Израиль. Там уже 10 лет живёт ${st.who}. ${st.met} встретит тебя в аэропорту и поможет обосноваться.</p>
-      <p class="ob-text">А пока я научу тебя первым словам. Кстати, вот твоя первая фраза:</p>
+      <p class="ob-text">В Израиле тебя встретит ${st.who}. Вместе вы потренируетесь говорить на иврите в разных ситуациях.</p>
+      <p class="ob-text">Скажи вместе со мной!</p>
       <div class="ob-phrase"><div class="he" dir="rtl">${st.ready.he}</div><div class="tr2"><span class="tr">${st.ready.tr} — </span>«${st.ready.ru}»</div></div>
       <button class="btn blue" data-next>${draft.gender === "m" ? "Я готов!" : "Я готова!"}</button>`;
 }
@@ -5324,7 +5402,11 @@ next.onclick = () => {
 const S_NICK = 2, S_STORY = 3;
 if (i === S_STORY) speak(STORY[draft.gender].ready.he, { voice: draft.gender === "f" ? "f" : "m" });
 if (i === S_NICK) { if (!draft.nickOk) return; hirbisSync.chooseHandle(draft.nick); i = S_STORY; render(); return; }
-if (i === 0 && fwNeed() && window.FirstWord) { FirstWord.run(obStep, () => { i = 1; render(); }); return; }
+if (i === 0) {
+if (fwNeed() && window.FirstWord) FirstWord.run(obStep, askPlan);
+else askPlan();
+return;
+}
 if (i === 1) {
 const base = draft.avatar && draft.avatarGender === draft.gender ? draft.avatar : HirbisAvatar.defaults(draft.gender);
 stopHomeBird();
@@ -5339,6 +5421,11 @@ return;
 if (i < steps.length - 1) { i++; render(); return; }
 homeView.insertBefore(document.getElementById("homeBird"), homeView.firstChild);
 profile = { name: draft.name.trim(), gender: draft.gender, avatar: draft.avatar };
+if (plan) {
+store.set("studyPlan", { ...plan, order: studyGoals[plan.goal].order });
+settings.translit = plan.experience !== "reader";
+saveSettings();
+}
 store.set("profile", profile);
 onboardView.hidden = true;
 setGreeting();
@@ -6010,7 +6097,7 @@ setTimeout(next, ok ? 180 : 420);
 const finish = () => {
 if (over) return; over = true; clearInterval(timer);
 if (ring && ring.stop) ring.stop();
-const soft = /^a1-1-\d+$/.test(String(lesson.id));
+const soft = inFirstTopics(lesson.id, 1);
 const good = soft ? total > 0 : total > 0 && right / total >= 0.7 && right >= 5;
 document.getElementById("blOpts").innerHTML = "";
 document.getElementById("blTr").textContent = "";
@@ -7500,7 +7587,7 @@ const r = el.getBoundingClientRect();
 return { l: Math.max(0, (r.left - S.left) / S.width), t: Math.max(0, (r.top - S.top) / S.height), r: Math.min(1, (r.right - S.left) / S.width), b: Math.min(1, (r.bottom - S.top) / S.height) };
 };
 const bd = document.getElementById("q2Board");
-const boardMatters = bd && (bd.children.length || (st && (st.type === "fill" || st.type === "ask" || st.type === "pay" || st.receipt || (st.answers || []).some(a => a.put))));
+const boardMatters = bd && !root.classList.contains("q2-checking") && (bd.children.length || (st && (st.type === "fill" || st.type === "ask" || st.type === "pay" || st.receipt || (st.answers || []).some(a => a.put))));
 let must = boardMatters ? rel(bd) : null;
 sc.querySelectorAll(".q2-focus").forEach(el => { must = union(must, rel(el)); });
 const nEl = document.getElementById("q2Npc"), full = rel(nEl);
@@ -7524,9 +7611,15 @@ if (head && head.offsetHeight > 0) yTop = head.offsetTop + head.offsetHeight;
 yTop += 6;
 const yBot = panel && panel.offsetHeight ? ch - panel.offsetHeight + PANEL_FADE : ch;
 const free = Math.max(60, yBot - yTop);
+const receipt = root.querySelector(".q2-receipt");
+if (receipt) {
+receipt.style.top = (yTop + 4) + "px";
+receipt.style.maxHeight = Math.max(48, free - PANEL_FADE - 12) + "px";
+}
 const W0 = Math.max(cw, ch * 2 / 3);
 const sizeFor = (f, tight) => {
 const want = Math.min(free / (1.5 * Math.max(0.05, f.b - f.t)), cw / Math.max(0.05, f.r - f.l));
+if (root.classList.contains("q2-asking")) return Math.min(W0, want);
 return Math.min(W0, Math.max(tight ? cw * 0.8 : Math.max(cw, yBot / 1.5), want));
 };
 const P = focusParts(sc);
@@ -7701,6 +7794,8 @@ const panel = document.getElementById("q2Panel");
 if (!panel) return;
 panel.innerHTML = "";
 panel.scrollTop = 0;
+root.querySelector(".q2-receipt")?.remove();
+root.classList.toggle("q2-checking", !!(st && (st.receipt || st.fixReceipt)));
 setTimeout(() => { if (alive(t)) fit(); }, 0); setTimeout(() => { if (alive(t)) fit(); }, 450);
 if (!st) { finish(t); return; }
 setScene(st);
@@ -7745,11 +7840,15 @@ if (st.type === "pay") {
 const bill = document.createElement("button");
 bill.className = "q2-bill"; bill.type = "button";
 bill.innerHTML = `<img src="${pic(payId)}" alt="оплата">`;
-if (paid) bill.classList.add("gone");
+if (paid) { bill.classList.add("gone"); if (st.fixReceipt) bill.disabled = true; }
 bill.onclick = () => {
 if (paid) return; paid = true; bill.classList.add("gone");
-const b = document.getElementById("q2Board"); const el = document.createElement("img");
-el.src = pic(payId); el.className = "q2-piece q2-money"; b.appendChild(el); placed.push(payId);
+if (st.fixReceipt) bill.disabled = true;
+else {
+const el = document.createElement("img");
+el.src = pic(payId); el.className = "q2-piece q2-money"; document.getElementById("q2Board").appendChild(el);
+}
+placed.push(payId);
 if (typeof playSound === "function") playSound("right");
 if (st.silent) {
 points += 10; hint(g(st.silentHint || "✓"));
@@ -7930,8 +8029,9 @@ if (receiptExtra) receiptLines.splice(Math.floor(Math.random() * (receiptLines.l
 }
 const lines = fixed ? receiptLines.filter(l => !l.extra) : receiptLines;
 const sum = lines.reduce((s, l) => s + l.p, 0);
-b.innerHTML = `<div class="q2-receipt"><div class="q2-rc-h" dir="rtl">חֶשְׁבּוֹן</div>${lines.map(l =>
-`<div class="q2-rc-l"><b dir="rtl">${esc(he(l.it))}</b><span>${l.p} ₪</span></div>`).join("")}<div class="q2-rc-s"><b dir="rtl">סַךְ הַכּוֹל</b><span>${sum} ₪</span></div></div>`;
+b.innerHTML = "";
+root.insertAdjacentHTML("beforeend", `<div class="q2-receipt" tabindex="0"><div class="q2-rc-h" dir="rtl">חֶשְׁבּוֹן</div>${lines.map(l =>
+`<div class="q2-rc-l"><b dir="rtl">${esc(he(l.it))}</b><span>${l.p} ₪</span></div>`).join("")}<div class="q2-rc-s"><b dir="rtl">סַךְ הַכּוֹל</b><span>${sum} ₪</span></div></div>`);
 }
 function receiptAnswers(st) {
 const tpl = (st._origAnswers || st.answers).find(a => /\{X\}/.test(a.he || "")) || { he: "לֹא הִזְמַנְתִּי {X}.", tr: "ло хизманти {X}.", ru: "Я не заказывал(а): {X}" };
@@ -14111,7 +14211,7 @@ return s;
 }
 function msToNext() { const s = state(); return s.n >= MAX ? 0 : Math.max(0, REGEN_MS - (Date.now() - s.t)); }
 function minsText(ms) { const m = Math.ceil(ms / 60000); return m + " мин"; }
-const freeId = (id) => /^a1-[123]-\d+$/.test(String(id || ""));
+const freeId = id => inFirstTopics(id, 3);
 const freeNow = () => !!(lesson && freeId(lesson.id));
 const spends = () => lesson && !lesson.practice && !lesson.review && !unlimited() && !freeNow();
 const Hearts = {
@@ -14309,6 +14409,29 @@ function doneLessons() { return store.get("done", []); }
 function perfectLessons() { return store.get("perfect", []); }
 function markPerfect(id) { const d = perfectLessons(); if (!d.includes(id)) { d.push(id); store.set("perfect", d); } }
 function markDone(id) { const d = doneLessons(); if (!d.includes(id)) { d.push(id); store.set("done", d); } }
+function applyStudyPlan(data) {
+const plan = store.get("studyPlan", null);
+if (!plan || !Array.isArray(plan.order)) return data;
+const chapter = data.chapters.find(ch => ch.id === "A1");
+if (!chapter) return data;
+const remaining = new Map(chapter.levels.map(level => [level.id, level]));
+const first = [];
+for (const id of plan.order) {
+const level = remaining.get(id);
+if (!level || level.soon) continue;
+first.push(level);
+remaining.delete(id);
+}
+chapter.levels = first.concat([...remaining.values()]);
+if (plan.order.length !== chapter.levels.length) {
+store.set("studyPlan", { ...plan, order: chapter.levels.map(l => l.id) });
+}
+return data;
+}
+function needsBasics() {
+const plan = store.get("studyPlan", null);
+return !plan || plan.experience === "new";
+}
 function showPath() {
 stopHomeBird(); hideFeedback();
 if (typeof closeStage === "function") closeStage();
@@ -14316,11 +14439,11 @@ document.querySelectorAll("body > section").forEach(sec => sec.hidden = sec.id !
 if (tg && tg.BackButton) tg.BackButton.show();
 if (course) { if (!autoIntro()) renderPath(); return; }
 pathView.innerHTML = `<p class="task">Загрузка…</p>`;
-fetch(`content/${COURSE_LANG}/course.json`).then(r => r.json()).then(c => { course = c; if (!autoIntro()) renderPath(); });
+fetch(`content/${COURSE_LANG}/course.json`).then(r => r.json()).then(c => { course = applyStudyPlan(c); if (!autoIntro()) renderPath(); });
 }
 function autoIntro() {
 const lvl = course.chapters[0].levels[0];
-if (lvl.intro !== "taxi" || store.get("taxiSeen", false) || autoIntro.tried) return false;
+if (!needsBasics() || lvl.intro !== "taxi" || store.get("taxiSeen", false) || autoIntro.tried) return false;
 autoIntro.tried = true;
 const lesson1 = () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]);
 showTaxi(() => (window.Numbers && !Numbers.done()) ? openNumbers({ fromPath: true, next: lesson1 }) : lesson1());
@@ -14369,7 +14492,7 @@ const isQ2 = !!(window.startQuest2 && (window.Q2_READY || []).includes(lvl.quest
 const nextIdx = lvl.lessons.findIndex(id => !done.includes(id));
 const numStep = lvlIdx === 0 && !!window.Numbers;
 const numDone = !numStep || Numbers.done();
-const numFirst = numStep && !numDone && !done.some(id => /^a1-/.test(id));
+const numFirst = needsBasics() && numStep && !numDone && !done.some(id => /^a1-/.test(id));
 const numHTML = numStep ? `<button class="p-num${numDone ? " done" : numFirst ? " cur" : ""}" id="p-num">
       ${numFirst ? `<div class="p-start">Старт</div>` : ""}<span class="p-num-ic">${numDone ? "✓" : "123"}</span>
       <span class="p-num-t"><b>Шаг 0 · Цифры от 0 до 10</b><small>${numDone ? "Пройдено · можно повторить" : "Научись считать — 5 минут"}</small></span></button>` : "";
@@ -14450,12 +14573,12 @@ if (b.classList.contains("locked")) { showToast("Сначала пройди п�
 const id = b.dataset.lesson;
 const go0 = (k) => window.startLessonPart ? startLessonPart(id, k) : startLesson(id);
 const go = (k) => (numFirst && +b.dataset.k === 0) ? openNumbers({ fromPath: true, next: () => go0(k) }) : go0(k);
-const run = (k) => { if (+b.dataset.k === 0 && lvl.intro === "taxi" && !store.get("taxiSeen", false)) showTaxi(() => go(k)); else go(k); };
+const run = (k) => { if (needsBasics() && lvlIdx === 0 && +b.dataset.k === 0 && lvl.intro === "taxi" && !store.get("taxiSeen", false)) showTaxi(() => go(k)); else go(k); };
 if (window.partsPopover) partsPopover(b, +b.dataset.k, run); else run();
 });
 if (window.partsDecorate) partsDecorate(lvl, pathView);
 const pn = document.getElementById("p-num");
-if (pn) pn.onclick = () => openNumbers({ fromPath: true, next: numDone ? null : () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]) });
+if (pn) pn.onclick = () => openNumbers({ fromPath: true, next: !numFirst ? null : () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]) });
 document.getElementById("p-settings").onclick = openSettings;
 document.getElementById("p-back").onclick = () => window.goBack ? goBack() : showHome();
 pathView.querySelectorAll(".p-rev").forEach(b => b.onclick = () => startReview(lvl.id, +b.dataset.rev));

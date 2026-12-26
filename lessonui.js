@@ -23,8 +23,8 @@
   function msToNext() { const s = state(); return s.n >= MAX ? 0 : Math.max(0, REGEN_MS - (Date.now() - s.t)); }
   function minsText(ms) { const m = Math.ceil(ms / 60000); return m + " мин"; }
   // 22.11 (владелец): ❤️ тратятся во ВСЕХ частях урока, включая «знакомство» (1–2); без потерь — только тренировка и повторение
-  // 23.11 (владелец): уроки уровней 1–3 (a1-1-*, a1-3-* «Квартира», a1-2-* «Магазин») — без потери ❤️, чтобы новичок спокойно учился первые часы
-  const freeId = (id) => /^a1-[123]-\d+$/.test(String(id || ""));
+  // Первые три темы выбранного плана — без потери сердечек.
+  const freeId = id => inFirstTopics(id, 3);
   const freeNow = () => !!(lesson && freeId(lesson.id));
   const spends = () => lesson && !lesson.practice && !lesson.review && !unlimited() && !freeNow();
 

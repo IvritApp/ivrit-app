@@ -57,6 +57,31 @@ function perfectLessons() { return store.get("perfect", []); }
 function markPerfect(id) { const d = perfectLessons(); if (!d.includes(id)) { d.push(id); store.set("perfect", d); } }
 function markDone(id) { const d = doneLessons(); if (!d.includes(id)) { d.push(id); store.set("done", d); } }
 
+function applyStudyPlan(data) {
+  const plan = store.get("studyPlan", null);
+  if (!plan || !Array.isArray(plan.order)) return data;
+  const chapter = data.chapters.find(ch => ch.id === "A1");
+  if (!chapter) return data;
+  const remaining = new Map(chapter.levels.map(level => [level.id, level]));
+  const first = [];
+  for (const id of plan.order) {
+    const level = remaining.get(id);
+    if (!level || level.soon) continue;
+    first.push(level);
+    remaining.delete(id);
+  }
+  chapter.levels = first.concat([...remaining.values()]);
+  // Freeze the complete order on first use. Saved level indices must stay valid.
+  if (plan.order.length !== chapter.levels.length) {
+    store.set("studyPlan", { ...plan, order: chapter.levels.map(l => l.id) });
+  }
+  return data;
+}
+function needsBasics() {
+  const plan = store.get("studyPlan", null);
+  return !plan || plan.experience === "new";
+}
+
 function showPath() {
   stopHomeBird(); hideFeedback();
   if (typeof closeStage === "function") closeStage();
@@ -64,7 +89,7 @@ function showPath() {
   if (tg && tg.BackButton) tg.BackButton.show();
   if (course) { if (!autoIntro()) renderPath(); return; }
   pathView.innerHTML = `<p class="task">Загрузка…</p>`;
-  fetch(`content/${COURSE_LANG}/course.json`).then(r => r.json()).then(c => { course = c; if (!autoIntro()) renderPath(); });
+  fetch(`content/${COURSE_LANG}/course.json`).then(r => r.json()).then(c => { course = applyStudyPlan(c); if (!autoIntro()) renderPath(); });
 }
 
 // Первый заход в «Основное обучение»: сразу запускаем кино и сцену в такси,
@@ -72,7 +97,7 @@ function showPath() {
 // (сцену можно открыть кнопкой «Сцена: в такси»).
 function autoIntro() {
   const lvl = course.chapters[0].levels[0];
-  if (lvl.intro !== "taxi" || store.get("taxiSeen", false) || autoIntro.tried) return false;
+  if (!needsBasics() || lvl.intro !== "taxi" || store.get("taxiSeen", false) || autoIntro.tried) return false;
   autoIntro.tried = true;
   // после такси — сразу первый урок (его часть 1 начинается с карточек новых слов);
   // 01.12: а если цифры ещё не пройдены — сначала «Цифры 0–10» (numbers.js), из них — в первый урок
@@ -135,7 +160,7 @@ function renderPath() {
   // но новичку «Старт» стоит на цифрах, а первый урок сначала ведёт к ним (numbers.js, засчитано — «Проверь себя» ≥ 5 из 6)
   const numStep = lvlIdx === 0 && !!window.Numbers;
   const numDone = !numStep || Numbers.done();
-  const numFirst = numStep && !numDone && !done.some(id => /^a1-/.test(id));   // совсем новичок — начинает с цифр
+  const numFirst = needsBasics() && numStep && !numDone && !done.some(id => /^a1-/.test(id));   // совсем новичок — начинает с цифр
   const numHTML = numStep ? `<button class="p-num${numDone ? " done" : numFirst ? " cur" : ""}" id="p-num">
       ${numFirst ? `<div class="p-start">Старт</div>` : ""}<span class="p-num-ic">${numDone ? "✓" : "123"}</span>
       <span class="p-num-t"><b>Шаг 0 · Цифры от 0 до 10</b><small>${numDone ? "Пройдено · можно повторить" : "Научись считать — 5 минут"}</small></span></button>` : "";
@@ -225,13 +250,13 @@ function renderPath() {
     const go0 = (k) => window.startLessonPart ? startLessonPart(id, k) : startLesson(id);
     // совсем новичок нажал «Урок 1», а цифры не прошёл — сначала цифры, после них сразу урок
     const go = (k) => (numFirst && +b.dataset.k === 0) ? openNumbers({ fromPath: true, next: () => go0(k) }) : go0(k);
-    const run = (k) => { if (+b.dataset.k === 0 && lvl.intro === "taxi" && !store.get("taxiSeen", false)) showTaxi(() => go(k)); else go(k); };
+    const run = (k) => { if (needsBasics() && lvlIdx === 0 && +b.dataset.k === 0 && lvl.intro === "taxi" && !store.get("taxiSeen", false)) showTaxi(() => go(k)); else go(k); };
     // как в Duolingo: нажал кружок — под ним окошко «Урок 1 · часть 2 из 4 · НАЧАТЬ» (parts.js)
     if (window.partsPopover) partsPopover(b, +b.dataset.k, run); else run();
   });
   if (window.partsDecorate) partsDecorate(lvl, pathView);
   const pn = document.getElementById("p-num");
-  if (pn) pn.onclick = () => openNumbers({ fromPath: true, next: numDone ? null : () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]) });
+  if (pn) pn.onclick = () => openNumbers({ fromPath: true, next: !numFirst ? null : () => window.startLessonPart ? startLessonPart(lvl.lessons[0]) : startLesson(lvl.lessons[0]) });
   document.getElementById("p-settings").onclick = openSettings;
   document.getElementById("p-back").onclick = () => window.goBack ? goBack() : showHome();
   pathView.querySelectorAll(".p-rev").forEach(b => b.onclick = () => startReview(lvl.id, +b.dataset.rev));
